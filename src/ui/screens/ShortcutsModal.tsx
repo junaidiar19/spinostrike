@@ -44,7 +44,7 @@ const GROUPS: { title: string; items: [string, string][] }[] = [
 ]
 
 export const ShortcutsModal: React.FC<Props> = ({ onClose }) => (
-  <div className="modal-backdrop" style={{ zIndex: 1200 }}>
+  <div className="modal-backdrop" style={{ zIndex: 10010 }}>
     <div className="modal-dialog" style={{ maxHeight: '85vh', overflowY: 'auto' }}>
       <div className="modal-header">
         <div className="modal-title-row">
