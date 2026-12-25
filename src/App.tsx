@@ -133,7 +133,7 @@ export const App: React.FC = () => {
       )}
 
       {/* PAUSE MODAL */}
-      {gameStatus === 'PAUSED' && (
+      {gameStatus === 'PAUSED' && !isShortcutsOpen && (
         <PauseModal
           onOpenMapSelect={() => setIsMapSelectOpen(true)}
           onOpenSettings={() => setIsSettingsOpen(true)}

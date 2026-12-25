@@ -1,5 +1,6 @@
 import React from 'react'
-import { Check, MapPin, X } from 'lucide-react'
+import { Check, MapPin } from 'lucide-react'
+import { Modal } from '../components/Modal'
 import { useGameStore } from '../../stores/useGameStore'
 import { MAP_METADATA } from '../../game/maps/MapManager'
 import { gameEngine } from '../../game/core/GameEngine'
@@ -41,18 +42,7 @@ export const MapSelectModal: React.FC<Props> = ({ onClose }) => {
   const mapList = Object.values(MAP_METADATA)
 
   return (
-    <div className="modal-backdrop">
-      <div className="modal-dialog">
-        <div className="modal-header">
-          <div className="modal-title-row">
-            <MapPin size={22} className="modal-title-icon" />
-            <h2>SELECT TACTICAL MAP</h2>
-          </div>
-          <button type="button" className="modal-close-btn" onClick={onClose}>
-            <X size={20} />
-          </button>
-        </div>
-
+    <Modal title="SELECT TACTICAL MAP" icon={MapPin} onClose={onClose}>
         <div className="map-cards-grid">
           {mapList.map((map) => {
             const isSelected = currentMap === map.id
@@ -125,7 +115,6 @@ export const MapSelectModal: React.FC<Props> = ({ onClose }) => {
             )
           })}
         </div>
-      </div>
-    </div>
+    </Modal>
   )
 }

@@ -2195,6 +2195,14 @@ body,
   pointer-events: auto;
 }
 
+.modal-backdrop.modal-backdrop-top {
+  z-index: 10100;
+}
+
+.modal-dialog-scroll {
+  overflow-y: auto;
+}
+
 .scoreboard-backdrop {
   position: fixed;
   inset: 0;

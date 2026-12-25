@@ -1,5 +1,6 @@
 import React from 'react'
-import { Keyboard, X } from 'lucide-react'
+import { Keyboard } from 'lucide-react'
+import { Modal } from '../components/Modal'
 
 interface Props {
   onClose: () => void
@@ -44,39 +45,28 @@ const GROUPS: { title: string; items: [string, string][] }[] = [
 ]
 
 export const ShortcutsModal: React.FC<Props> = ({ onClose }) => (
-  <div className="modal-backdrop" style={{ zIndex: 10010 }}>
-    <div className="modal-dialog" style={{ maxHeight: '85vh', overflowY: 'auto' }}>
-      <div className="modal-header">
-        <div className="modal-title-row">
-          <Keyboard size={22} className="modal-title-icon" />
-          <h2>PAPAN SHORTCUT KEYBOARD</h2>
-        </div>
-        <button type="button" className="modal-close-btn" onClick={onClose}>
-          <X size={20} />
-        </button>
-      </div>
-      <div style={{ padding: '8px 20px 20px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-        {GROUPS.map((g) => (
-          <div key={g.title}>
-            <div style={{ color: '#fde047', fontWeight: 700, letterSpacing: 2, fontSize: 12, marginBottom: 6 }}>
-              {g.title}
-            </div>
-            {g.items.map(([key, desc]) => (
-              <div
-                key={key}
-                style={{ display: 'flex', gap: 12, padding: '5px 0', borderBottom: '1px solid rgba(255,255,255,0.08)', fontSize: 13 }}
-              >
-                <kbd
-                  style={{ minWidth: 150, fontFamily: 'monospace', color: '#fff', background: 'rgba(255,255,255,0.1)', padding: '2px 8px', borderRadius: 4 }}
-                >
-                  {key}
-                </kbd>
-                <span style={{ opacity: 0.85 }}>{desc}</span>
-              </div>
-            ))}
+  <Modal title="PAPAN SHORTCUT KEYBOARD" icon={Keyboard} onClose={onClose} dialogClassName="modal-dialog-scroll">
+    <div style={{ padding: '8px 20px 20px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {GROUPS.map((g) => (
+        <div key={g.title}>
+          <div style={{ color: '#fde047', fontWeight: 700, letterSpacing: 2, fontSize: 12, marginBottom: 6 }}>
+            {g.title}
           </div>
-        ))}
-      </div>
+          {g.items.map(([key, desc]) => (
+            <div
+              key={key}
+              style={{ display: 'flex', gap: 12, padding: '5px 0', borderBottom: '1px solid rgba(255,255,255,0.08)', fontSize: 13 }}
+            >
+              <kbd
+                style={{ minWidth: 150, fontFamily: 'monospace', color: '#fff', background: 'rgba(255,255,255,0.1)', padding: '2px 8px', borderRadius: 4 }}
+              >
+                {key}
+              </kbd>
+              <span style={{ opacity: 0.85 }}>{desc}</span>
+            </div>
+          ))}
+        </div>
+      ))}
     </div>
-  </div>
+  </Modal>
 )
