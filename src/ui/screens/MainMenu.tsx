@@ -113,6 +113,10 @@ export const MainMenu: React.FC<Props> = ({
   const handleStartGame = () => {
     audioManager.init()
     audioManager.resume()
+    // Offline play: make sure no stale online-room flag blocks the bodyguard squad
+    if (!useRoomStore.getState().activeRoomId) {
+      useGameStore.getState().setIsOnlineRoom(false)
+    }
     gameEngine.startMatch()
     setGameStatus('PLAYING')
     // On desktop, request pointer lock

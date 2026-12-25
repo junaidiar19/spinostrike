@@ -314,7 +314,10 @@ export class InputManager {
     } else if (e.code === 'KeyK' || e.key === 'k' || e.key === 'K') {
       this.isAiming = !this.isAiming
       useGameStore.getState().setIsAiming(this.isAiming)
-    } else if (e.code === 'KeyB' || e.key === 'b' || e.key === 'B') {
+    }
+
+    // Key B: toggle bodyguard squad (ignore auto-repeat so holding the key doesn't flip ON/OFF)
+    if ((e.code === 'KeyB' || e.key === 'b' || e.key === 'B') && !e.repeat) {
       if (useGameStore.getState().gameStatus === 'PLAYING') {
         useGameStore.getState().toggleBodyguards()
       }

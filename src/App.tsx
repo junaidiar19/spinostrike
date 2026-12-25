@@ -22,6 +22,7 @@ import { MainMenu } from './ui/screens/MainMenu'
 import { MapSelectModal } from './ui/screens/MapSelectModal'
 import { LoadoutModal } from './ui/screens/LoadoutModal'
 import { SettingsModal } from './ui/screens/SettingsModal'
+import { ShortcutsModal } from './ui/screens/ShortcutsModal'
 import { PauseModal } from './ui/screens/PauseModal'
 import { MatchEndModal } from './ui/screens/MatchEndModal'
 import { RoomLobbyModal } from './ui/screens/RoomLobbyModal'
@@ -39,6 +40,7 @@ export const App: React.FC = () => {
   const [isMapSelectOpen, setIsMapSelectOpen] = useState(false)
   const [isLoadoutOpen, setIsLoadoutOpen] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false)
   const [isEngineReady, setIsEngineReady] = useState(false)
 
   // Initialize Supabase Auth Session & Global Room Lobby Realtime
@@ -135,6 +137,7 @@ export const App: React.FC = () => {
         <PauseModal
           onOpenMapSelect={() => setIsMapSelectOpen(true)}
           onOpenSettings={() => setIsSettingsOpen(true)}
+          onOpenShortcuts={() => setIsShortcutsOpen(true)}
         />
       )}
 
@@ -152,6 +155,8 @@ export const App: React.FC = () => {
       {isSettingsOpen && (
         <SettingsModal onClose={() => setIsSettingsOpen(false)} />
       )}
+
+      {isShortcutsOpen && <ShortcutsModal onClose={() => setIsShortcutsOpen(false)} />}
 
       {/* MULTIPLAYER ROOM LOBBY MODAL */}
       <RoomLobbyModal />
