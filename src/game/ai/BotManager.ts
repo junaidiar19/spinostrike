@@ -46,10 +46,15 @@ export class BotManager {
     })
   }
 
-  public update(dt: number, player: { position: THREE.Vector3 }, collidableMeshes: THREE.Object3D[]) {
+  public update(
+    dt: number,
+    player: { position: THREE.Vector3 },
+    collidableMeshes: THREE.Object3D[],
+    bodyguards: any[] = []
+  ) {
     this.bots.forEach((bot) => {
       bot.setTargetPlayer(player)
-      bot.update(dt, collidableMeshes)
+      bot.update(dt, collidableMeshes, bodyguards)
     })
   }
 

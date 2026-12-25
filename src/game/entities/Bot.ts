@@ -3,10 +3,11 @@ import { audioManager } from '../core/AudioManager'
 import { useGameStore } from '../../stores/useGameStore'
 import { useRoomStore } from '../../stores/useRoomStore'
 import { OperatorModelGenerator, type OperatorLimbs } from './OperatorModelGenerator'
-import type { Team } from '../../types/game.types'
+import type { AttackerInfo, Team } from '../../types/game.types'
 import { gameEngine } from '../core/GameEngine'
 import { radarManager } from '../core/RadarManager'
 import type { BulletManager } from '../weapons/BulletManager'
+import type { Bodyguard } from './Bodyguard'
 
 export type BotState = 'PATROL' | 'COMBAT' | 'DEAD'
 
@@ -28,6 +29,7 @@ export class Bot {
   private currentWaypointIndex = 0
   private moveSpeed = 4.0
   private targetPlayer: { position: THREE.Vector3 } | null = null
+  private activeBodyguardTarget: Bodyguard | null = null
   private bulletManager: BulletManager | null = null
 
   private walkTimer = Math.random() * 10
@@ -83,7 +85,7 @@ export class Bot {
     this.targetPlayer = player
   }
 
-  public update(dt: number, collidableMeshes: THREE.Object3D[]) {
+  public update(dt: number, collidableMeshes: THREE.Object3D[], bodyguards: Bodyguard[] = []) {
     if (this.isDead) {
       this.respawnTimer -= dt
       if (this.respawnTimer <= 0) {
@@ -94,30 +96,54 @@ export class Bot {
 
     if (!this.targetPlayer) return
 
-    const distToPlayer = this.position.distanceTo(this.targetPlayer.position)
-
     // Check if player is on the same team as this bot
     const gameStore = useGameStore.getState()
     const myTeam = useRoomStore.getState().myTeam
 
     if (this.team === myTeam) {
-      // Teammate bot: Never target or shoot players on the same team!
+      // Teammate bot: Never target or shoot players/bodyguards on the same team!
       this.state = 'PATROL'
       this.alertTimer = 0
+      this.activeBodyguardTarget = null
       this.patrol(dt, collidableMeshes)
     } else {
-      // Enemy bot: Check Line of Sight to player (only targetable if alive, past grace period, and no spawn shield)
-      const isPlayerTargetable = !gameStore.isPlayerDead && gameStore.spawnProtection <= 0 && gameStore.matchGraceTimer <= 0
-      const hasLOS = isPlayerTargetable && this.checkLineOfSight(this.targetPlayer.position, collidableMeshes)
+      // Enemy bot: Acquire nearest visible target between Player and alive Bodyguards
+      const isPlayerTargetable =
+        !gameStore.isPlayerDead && gameStore.spawnProtection <= 0 && gameStore.matchGraceTimer <= 0
 
-      if (hasLOS && distToPlayer < 35) {
+      let bestTargetPos: THREE.Vector3 | null = null
+      let bestDist = Infinity
+      this.activeBodyguardTarget = null
+
+      if (isPlayerTargetable) {
+        const dPlayer = this.position.distanceTo(this.targetPlayer.position)
+        if (dPlayer < 38 && this.checkLineOfSight(this.targetPlayer.position, collidableMeshes)) {
+          bestDist = dPlayer
+          bestTargetPos = this.targetPlayer.position
+        }
+      }
+
+      if (gameStore.matchGraceTimer <= 0) {
+        for (const guard of bodyguards) {
+          if (guard.isDead || guard.team === this.team) continue
+          const guardEyeTarget = guard.position.clone().add(new THREE.Vector3(0, 1.15, 0))
+          const dGuard = this.position.distanceTo(guard.position)
+          if (dGuard < 36 && dGuard < bestDist && this.checkLineOfSight(guardEyeTarget, collidableMeshes)) {
+            bestDist = dGuard
+            bestTargetPos = guard.position
+            this.activeBodyguardTarget = guard
+          }
+        }
+      }
+
+      if (bestTargetPos && bestDist < 38) {
         this.state = 'COMBAT'
         this.isMoving = false
         this.alertTimer += dt
 
-        // Face the player smoothly
+        // Face the target smoothly
         const targetDir = new THREE.Vector3()
-          .subVectors(this.targetPlayer.position, this.position)
+          .subVectors(bestTargetPos, this.position)
           .setY(0)
           .normalize()
 
@@ -126,11 +152,12 @@ export class Bot {
 
         // Shoot in bursts after alert reaction delay
         if (this.alertTimer >= this.reactionDelay) {
-          this.combatShooting(dt, distToPlayer, collidableMeshes)
+          this.combatShooting(dt, bestDist, bestTargetPos, collidableMeshes)
         }
       } else {
         this.state = 'PATROL'
         this.alertTimer = 0
+        this.activeBodyguardTarget = null
         this.patrol(dt, collidableMeshes)
       }
     }
@@ -162,7 +189,7 @@ export class Bot {
 
   private checkLineOfSight(targetPos: THREE.Vector3, collidableMeshes: THREE.Object3D[]): boolean {
     const origin = this.position.clone().add(new THREE.Vector3(0, 1.45, 0))
-    const eyeTarget = targetPos.clone().add(new THREE.Vector3(0, 1.2, 0))
+    const eyeTarget = targetPos.clone().add(new THREE.Vector3(0, 0.85, 0))
     const dir = new THREE.Vector3().subVectors(eyeTarget, origin).normalize()
     const dist = origin.distanceTo(eyeTarget)
 
@@ -171,7 +198,12 @@ export class Bot {
     return hits.length === 0
   }
 
-  private combatShooting(dt: number, distToPlayer: number, collidableMeshes: THREE.Object3D[]) {
+  private combatShooting(
+    dt: number,
+    distToTarget: number,
+    targetWorldPos: THREE.Vector3,
+    collidableMeshes: THREE.Object3D[]
+  ) {
     this.fireCooldown -= dt
     if (this.fireCooldown <= 0 && this.targetPlayer) {
       // 1. Bot Gunshot Audio & Radar Ping
@@ -188,35 +220,33 @@ export class Bot {
         }, 50)
       }
 
-      // 3. Fire real visible bullet tracer from bot to player
+      // 3. Fire real visible bullet tracer from bot to target
       const botMuzzle = this.position.clone().add(new THREE.Vector3(0, 1.2, 0))
       const rightVec = new THREE.Vector3(0.2, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.mesh.rotation.y)
       botMuzzle.add(rightVec)
 
-      const targetChest = this.targetPlayer.position.clone().add(new THREE.Vector3(0, 1.1, 0))
+      const targetChest = targetWorldPos.clone().add(new THREE.Vector3(0, 1.0, 0))
       const spread = (Math.random() - 0.5) * 0.035
       const shootDir = new THREE.Vector3().subVectors(targetChest, botMuzzle).normalize()
       shootDir.x += spread
       shootDir.y += (Math.random() - 0.5) * 0.025
       shootDir.normalize()
 
-      // Check if bullet trajectory hits any solid obstacle before reaching the player!
+      // Check if bullet trajectory hits any solid obstacle before reaching the target!
       const distToChest = botMuzzle.distanceTo(targetChest)
       const raycaster = new THREE.Raycaster(botMuzzle, shootDir, 0.1, distToChest + 2)
       const obstacleHits = raycaster.intersectObjects(collidableMeshes, true)
 
       let hitObstacle = false
-      if (obstacleHits.length > 0 && obstacleHits[0].distance < distToChest - 0.15) {
-        // Bullet hit a solid obstacle (wall, crate, bunker) before reaching the player!
+      if (obstacleHits.length > 0 && obstacleHits[0].distance < distToChest - 0.25) {
         hitObstacle = true
       }
 
       if (this.bulletManager) {
-        // Pass collidableMeshes so tracer line and sparks stop ON the obstacle surface!
         this.bulletManager.fireBullet(botMuzzle, shootDir, 'ak47', collidableMeshes)
       }
 
-      // If bullet hit an obstacle, DO NOT DAMAGE THE PLAYER!
+      // If bullet hit an obstacle, DO NOT DAMAGE THE TARGET!
       if (hitObstacle) {
         this.burstCount++
         if (this.burstCount >= this.maxBurst) {
@@ -228,23 +258,39 @@ export class Bot {
         return
       }
 
-      // 4. Damage player with realistic hit probability based on distance
       const gameStore = useGameStore.getState()
-      if (gameStore.isPlayerDead || gameStore.spawnProtection > 0 || gameStore.matchGraceTimer > 0) {
-        return
-      }
+      const hitChance = Math.max(0.12, 0.40 - distToTarget / 50)
 
-      const hitChance = Math.max(0.12, 0.40 - distToPlayer / 50)
-      if (Math.random() < hitChance) {
-        const damage = 10 + Math.floor(Math.random() * 6)
+      if (this.activeBodyguardTarget && !this.activeBodyguardTarget.isDead) {
+        if (Math.random() < hitChance) {
+          const damage = 12 + Math.floor(Math.random() * 8)
+          this.activeBodyguardTarget.onTakeDamage(damage, false, {
+            id: this.id,
+            name: this.name,
+            team: this.team,
+            weaponName: 'AK-47'
+          })
+        }
+      } else {
+        // 4. Damage player (or Tank armor if player is piloting the Battle Tank!)
+        if (gameStore.isPlayerDead || gameStore.spawnProtection > 0 || gameStore.matchGraceTimer > 0) {
+          return
+        }
 
-        // Calculate Directional Hit Angle relative to Player Camera
-        const toBot = new THREE.Vector3().subVectors(this.position, gameEngine.player.camera.position)
-        const localDir = toBot.applyQuaternion(gameEngine.player.camera.quaternion.clone().invert())
-        const screenAngle = Math.atan2(localDir.x, -localDir.z)
-
-        // Apply damage absorbing through Kevlar armor
-        gameStore.applyDamageToPlayer(damage, this.id, this.name, this.team, 'AK-47', screenAngle)
+        if (Math.random() < hitChance) {
+          const damage = 10 + Math.floor(Math.random() * 6)
+          if (gameStore.isDrivingTank) {
+            const occupiedTank = gameEngine.tankManager.getOccupiedTank()
+            if (occupiedTank && !occupiedTank.isDestroyed) {
+              occupiedTank.takeDamage(damage)
+            }
+          } else {
+            const toBot = new THREE.Vector3().subVectors(this.position, gameEngine.player.camera.position)
+            const localDir = toBot.applyQuaternion(gameEngine.player.camera.quaternion.clone().invert())
+            const screenAngle = Math.atan2(localDir.x, -localDir.z)
+            gameStore.applyDamageToPlayer(damage, this.id, this.name, this.team, 'AK-47', screenAngle)
+          }
+        }
       }
 
       this.burstCount++
@@ -356,11 +402,13 @@ export class Bot {
     }
   }
 
-  public onTakeDamage(damage: number, isHeadshot: boolean) {
+  public onTakeDamage(damage: number, isHeadshot: boolean, attackerInfo?: AttackerInfo) {
     if (this.isDead) return
     const myTeam = useRoomStore.getState().myTeam
     if (this.team === myTeam) {
-      useGameStore.getState().triggerAmmoNotice(`🛡️ REKAN TIM (${this.name})! Jangan tembak anggota tim sendiri.`)
+      if (!attackerInfo) {
+        useGameStore.getState().triggerAmmoNotice(`🛡️ REKAN TIM (${this.name})! Jangan tembak anggota tim sendiri.`)
+      }
       return
     }
 
@@ -373,11 +421,11 @@ export class Bot {
     }, 60)
 
     if (this.health <= 0) {
-      this.die(isHeadshot)
+      this.die(isHeadshot, attackerInfo)
     }
   }
 
-  private die(isHeadshot: boolean) {
+  private die(isHeadshot: boolean, attackerInfo?: AttackerInfo) {
     this.isDead = true
     this.health = 0
     this.state = 'DEAD'
@@ -389,7 +437,22 @@ export class Bot {
 
     // Update Game Store: Killfeed & Scoreboard
     const store = useGameStore.getState()
-    store.recordPlayerKill(this.id, this.name, this.team, isHeadshot)
+    if (attackerInfo?.isBodyguard) {
+      store.recordCustomKill({
+        killerId: attackerInfo.id,
+        killerName: attackerInfo.name,
+        killerTeam: attackerInfo.team,
+        victimId: this.id,
+        victimName: this.name,
+        victimTeam: this.team,
+        weaponName: attackerInfo.weaponName,
+        isHeadshot
+      })
+    } else if (attackerInfo) {
+      store.recordPlayerKill(this.id, this.name, this.team, isHeadshot, attackerInfo.weaponName)
+    } else {
+      store.recordPlayerKill(this.id, this.name, this.team, isHeadshot)
+    }
   }
 
   private respawn() {

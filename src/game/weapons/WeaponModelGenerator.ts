@@ -627,4 +627,73 @@ export class WeaponModelGenerator {
     leftArm.rotation.set(-0.12, 0.32, -0.1)
     root.add(leftArm)
   }
+
+  /**
+   * 3rd-person RPG-7 Bazooka model oriented along +Z (operator forward axis)
+   * with muzzle flash at the front warhead tip.
+   */
+  public static createThirdPersonBazooka(): { group: THREE.Group; muzzleFlash: THREE.Mesh } {
+    const group = new THREE.Group()
+
+    // Launch Tube (olive drab)
+    const tube = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.042, 0.042, 0.85, 12),
+      this.sniperOliveMat
+    )
+    tube.rotation.x = Math.PI / 2
+    tube.position.set(0, 0, 0.14)
+    group.add(tube)
+
+    // Rear Venturi Exhaust Cone (at -Z behind shoulder)
+    const venturi = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.042, 0.068, 0.16, 12),
+      this.steelMat
+    )
+    venturi.rotation.x = Math.PI / 2
+    venturi.position.set(0, 0, -0.34)
+    group.add(venturi)
+
+    // Wooden Heat Shield
+    const shield = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.05, 0.05, 0.3, 12),
+      this.woodMat
+    )
+    shield.rotation.x = Math.PI / 2
+    shield.position.set(0, 0, 0.02)
+    group.add(shield)
+
+    // Front Grip & PGO-7 Scope
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.11, 0.04), this.darkPolymerMat)
+    grip.position.set(0, -0.08, 0.24)
+    group.add(grip)
+
+    const scope = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 0.12), this.steelMat)
+    scope.position.set(-0.065, 0.055, 0.22)
+    group.add(scope)
+
+    // Loaded PG-7V Warhead Cone pointing +Z
+    const warhead = new THREE.Mesh(
+      new THREE.ConeGeometry(0.065, 0.18, 12),
+      this.sniperOliveMat
+    )
+    warhead.rotation.x = Math.PI / 2
+    warhead.position.set(0, 0, 0.64)
+    group.add(warhead)
+
+    const fuze = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.07, 10), this.chromeMat)
+    fuze.rotation.x = Math.PI / 2
+    fuze.position.set(0, 0, 0.76)
+    group.add(fuze)
+
+    // Muzzle flash at front
+    const flash = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.18, 0),
+      new THREE.MeshBasicMaterial({ color: 0xffaa33 })
+    )
+    flash.position.set(0, 0, 0.85)
+    flash.visible = false
+    group.add(flash)
+
+    return { group, muzzleFlash: flash }
+  }
 }

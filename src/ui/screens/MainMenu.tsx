@@ -53,6 +53,7 @@ export const MainMenu: React.FC<Props> = ({
   const setGameStatus = useGameStore((state) => state.setGameStatus)
   const currentMap = useGameStore((state) => state.currentMap)
   const selectedPrimary = useGameStore((state) => state.selectedPrimary)
+  const isBodyguardEnabled = useGameStore((state) => state.isBodyguardEnabled)
   const session = useAuthStore((state) => state.session)
   const [activeTab, setActiveTab] = useState<'desktop' | 'mobile'>('desktop')
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null)
@@ -207,6 +208,45 @@ export const MainMenu: React.FC<Props> = ({
                   </button>
                 )
               })}
+            </div>
+
+            {/* Optional 4 Bazooka Bodyguards Squad Toggle */}
+            <div style={{ marginTop: 10 }}>
+              <button
+                type="button"
+                onClick={() => useGameStore.getState().toggleBodyguards()}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  padding: '8px 14px',
+                  borderRadius: 10,
+                  border: isBodyguardEnabled
+                    ? '1px solid rgba(250, 204, 21, 0.75)'
+                    : '1px solid rgba(148, 163, 184, 0.28)',
+                  background: isBodyguardEnabled
+                    ? 'linear-gradient(135deg, rgba(120, 53, 15, 0.55), rgba(30, 41, 59, 0.85))'
+                    : 'rgba(15, 23, 42, 0.65)',
+                  color: isBodyguardEnabled ? '#fde047' : '#cbd5e1',
+                  fontSize: 12,
+                  fontWeight: 800,
+                  letterSpacing: '0.04em',
+                  cursor: 'pointer'
+                }}
+              >
+                <span>🚀 SKUAD 4 BODYGUARD BAZOOKA (OPSIONAL):</span>
+                <span
+                  style={{
+                    padding: '2px 8px',
+                    borderRadius: 6,
+                    background: isBodyguardEnabled ? '#facc15' : '#334155',
+                    color: isBodyguardEnabled ? '#0f172a' : '#e2e8f0',
+                    fontWeight: 900
+                  }}
+                >
+                  {isBodyguardEnabled ? 'AKTIF (ON)' : 'NONAKTIF (OFF)'}
+                </span>
+              </button>
             </div>
           </div>
 

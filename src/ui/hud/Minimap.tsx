@@ -291,6 +291,26 @@ export const Minimap: React.FC = () => {
         })
       }
 
+      // 6b. Render VIP Bazooka Bodyguards (Gold Diamond Markers)
+      if (gameEngine.bodyguardManager && gameEngine.bodyguardManager.bodyguards.length > 0) {
+        gameEngine.bodyguardManager.bodyguards.forEach((guard) => {
+          if (guard.isDead) return
+          const pt = worldToRadar(guard.position.x, guard.position.z)
+          const dist = Math.hypot(pt.x - cx, pt.y - cy)
+          if (dist > radius - 6) return
+
+          ctx.save()
+          ctx.translate(pt.x, pt.y)
+          ctx.rotate(Math.PI / 4)
+          ctx.fillStyle = '#facc15'
+          ctx.strokeStyle = '#0f172a'
+          ctx.lineWidth = 1.4
+          ctx.fillRect(-3.8, -3.8, 7.6, 7.6)
+          ctx.strokeRect(-3.8, -3.8, 7.6, 7.6)
+          ctx.restore()
+        })
+      }
+
       // 7. Render Remote Players (Multiplayer)
       if (realtimeManager.remotePlayers) {
         realtimeManager.remotePlayers.forEach((rp) => {

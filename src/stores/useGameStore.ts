@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type {
+  BodyguardStatus,
   GameStatus,
   HitmarkerState,
   KillFeedItem,
@@ -54,6 +55,11 @@ interface GameStoreState {
   isNearTank: boolean
   nearTankPrompt: string | null
 
+  // VIP Bazooka Bodyguard Squad States (Optional Feature, Default OFF)
+  isBodyguardEnabled: boolean
+  isOnlineRoom: boolean
+  bodyguards: BodyguardStatus[]
+
   // Actions
   setGameStatus: (status: GameStatus) => void
   setSelectedPrimary: (id: WeaponId) => void
@@ -89,7 +95,17 @@ interface GameStoreState {
   setPlayerTeam: (team: Team) => void
   addOrUpdatePlayerScore: (score: PlayerScore) => void
   removePlayerScore: (id: string) => void
-  recordPlayerKill: (victimBotId: string, victimName: string, victimTeam: 'T' | 'CT', isHeadshot: boolean) => void
+  recordPlayerKill: (victimBotId: string, victimName: string, victimTeam: 'T' | 'CT', isHeadshot: boolean, customWeaponName?: string) => void
+  recordCustomKill: (params: {
+    killerId: string
+    killerName: string
+    killerTeam: Team
+    victimId: string
+    victimName: string
+    victimTeam: Team
+    weaponName: string
+    isHeadshot?: boolean
+  }) => void
   recordPlayerDeath: (killerBotId: string, killerName: string, killerTeam: 'T' | 'CT', weaponName: string) => void
   respawnPlayer: () => void
   setMatchGraceTimer: (seconds: number) => void
@@ -108,6 +124,12 @@ interface GameStoreState {
   damageTank: (amount: number) => void
   setTankCannonReady: (ready: boolean, cooldown?: number) => void
   setIsNearTank: (isNear: boolean, prompt?: string | null) => void
+
+  // Bodyguard Actions
+  setBodyguardEnabled: (enabled: boolean, silent?: boolean) => void
+  toggleBodyguards: () => void
+  setIsOnlineRoom: (isOnline: boolean) => void
+  updateBodyguardStatuses: (statuses: BodyguardStatus[]) => void
 }
 
 const initialWeaponStates: Record<WeaponId, WeaponState> = {
@@ -224,6 +246,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   tankCannonCooldown: 0,
   isNearTank: false,
   nearTankPrompt: null,
+
+  // VIP Bazooka Bodyguard Initial State (Default OFF)
+  isBodyguardEnabled: false,
+  isOnlineRoom: false,
+  bodyguards: [],
 
   setGameStatus: (status) => set({ gameStatus: status }),
 
@@ -486,9 +513,9 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }))
   },
 
-  recordPlayerKill: (victimBotId, victimName, victimTeam, isHeadshot) => {
+  recordPlayerKill: (victimBotId, victimName, victimTeam, isHeadshot, customWeaponName) => {
     const state = get()
-    const activeWeapon = state.activeWeaponId.toUpperCase()
+    const activeWeapon = customWeaponName || (state.isDrivingTank ? 'TANK 120MM' : state.activeWeaponId.toUpperCase())
     const myPlayer = state.scoreboard.find((p) => p.id === 'player-1')
     const myName = myPlayer?.name || 'Striker (You)'
     const myTeam = myPlayer?.team || 'CT'
@@ -513,6 +540,39 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     })
     set({ scoreboard: updatedScores })
     state.incrementTeamScore(myTeam)
+  },
+
+  recordCustomKill: ({
+    killerId,
+    killerName,
+    killerTeam,
+    victimId,
+    victimName,
+    victimTeam,
+    weaponName,
+    isHeadshot = false
+  }) => {
+    const state = get()
+    state.addKillFeed({
+      killerName,
+      killerTeam,
+      victimName,
+      victimTeam,
+      weaponName,
+      isHeadshot
+    })
+
+    const updatedScores = state.scoreboard.map((p) => {
+      if (p.id === killerId) {
+        return { ...p, kills: p.kills + 1, score: p.score + (isHeadshot ? 150 : 100) }
+      }
+      if (p.id === victimId) {
+        return { ...p, deaths: p.deaths + 1 }
+      }
+      return p
+    })
+    set({ scoreboard: updatedScores })
+    state.incrementTeamScore(killerTeam)
   },
 
   recordPlayerDeath: (killerBotId, killerName, killerTeam, weaponName) => {
@@ -708,5 +768,37 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
   setIsNearTank: (isNear: boolean, prompt = null) => {
     set({ isNearTank: isNear, nearTankPrompt: prompt })
+  },
+
+  setBodyguardEnabled: (enabled: boolean, silent = false) => {
+    const state = get()
+    if (enabled && state.isOnlineRoom) {
+      if (!silent) {
+        state.triggerAmmoNotice('⚠️ BODYGUARD BAZOOKA tidak tersedia di Room Multiplayer Online agar permainan adil.')
+      }
+      set({ isBodyguardEnabled: false, bodyguards: [] })
+      return
+    }
+    set({ isBodyguardEnabled: enabled, ...(enabled ? {} : { bodyguards: [] }) })
+    if (!silent) {
+      state.triggerAmmoNotice(
+        enabled
+          ? '🚀 SKUAD 4 BODYGUARD BAZOOKA AKTIF! Mengawal di sekitar Anda.'
+          : '🛑 SKUAD 4 BODYGUARD BAZOOKA DINONAKTIFKAN.'
+      )
+    }
+  },
+
+  toggleBodyguards: () => {
+    const state = get()
+    state.setBodyguardEnabled(!state.isBodyguardEnabled)
+  },
+
+  setIsOnlineRoom: (isOnline: boolean) => {
+    set({ isOnlineRoom: isOnline })
+  },
+
+  updateBodyguardStatuses: (statuses: BodyguardStatus[]) => {
+    set({ bodyguards: statuses })
   }
 }))

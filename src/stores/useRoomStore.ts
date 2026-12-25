@@ -216,7 +216,9 @@ export const useRoomStore = create<RoomStoreState>((set, get) => ({
       team: myTeam
     }
 
-    // Load corresponding map in 3D engine
+    // Load corresponding map in 3D engine & enforce fair multiplayer (disable solo bodyguards)
+    useGameStore.getState().setIsOnlineRoom(true)
+    useGameStore.getState().setBodyguardEnabled(false, true)
     useGameStore.getState().setCurrentMap(mapId)
     useGameStore.getState().setPlayerTeam(myTeam)
     useGameStore.getState().updatePlayerName(playerInfo.name)
@@ -239,6 +241,7 @@ export const useRoomStore = create<RoomStoreState>((set, get) => ({
       gameEngine.inputManager.requestPointerLock()
       return true
     } else {
+      useGameStore.getState().setIsOnlineRoom(false)
       set({ isJoining: false })
       return false
     }
@@ -256,6 +259,7 @@ export const useRoomStore = create<RoomStoreState>((set, get) => ({
     }
     lobbyRealtimeManager.untrackPlayerFromRoom()
     realtimeManager.leaveRoom()
+    useGameStore.getState().setIsOnlineRoom(false)
     set({ activeRoomId: null })
   },
 

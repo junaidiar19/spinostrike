@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { WeaponModelGenerator } from '../weapons/WeaponModelGenerator'
 import type { Team } from '../../types/game.types'
 
 export interface OperatorLimbs {
@@ -16,6 +17,7 @@ export interface OperatorModelResult {
   root: THREE.Group
   hitboxes: THREE.Object3D[]
   limbs: OperatorLimbs
+  updateOverheadBadge?: (hp: number, maxHp: number) => void
 }
 
 export class OperatorModelGenerator {
@@ -160,12 +162,42 @@ export class OperatorModelGenerator {
     team: Team,
     entityName: string,
     onHitCallback?: (damage: number, isHeadshot: boolean) => void,
-    remoteEntityId?: string
+    remoteEntityId?: string,
+    variant: 'standard' | 'vip_bodyguard' = 'standard'
   ): OperatorModelResult {
     const root = new THREE.Group()
     const hitboxes: THREE.Object3D[] = []
 
     const mats = this.getMaterials(team)
+    const isVip = variant === 'vip_bodyguard'
+
+    if (isVip) {
+      mats.vestMat = new THREE.MeshStandardMaterial({
+        color: 0x090d16,
+        roughness: 0.45,
+        metalness: 0.45
+      })
+      mats.helmetMat = new THREE.MeshStandardMaterial({
+        color: 0x0f172a,
+        roughness: 0.3,
+        metalness: 0.65
+      })
+      mats.visorMat = new THREE.MeshPhysicalMaterial({
+        color: 0xfacc15,
+        emissive: 0xca8a04,
+        emissiveIntensity: 0.45,
+        roughness: 0.1,
+        metalness: 0.9,
+        clearcoat: 1.0
+      })
+      mats.teamPatchMat = new THREE.MeshStandardMaterial({
+        color: 0xf59e0b,
+        emissive: 0xfbbf24,
+        emissiveIntensity: 0.8,
+        roughness: 0.25,
+        metalness: 0.6
+      })
+    }
 
     const attachHitbox = (mesh: THREE.Object3D, type: 'head' | 'body' | 'leg') => {
       mesh.userData = {
@@ -414,61 +446,73 @@ export class OperatorModelGenerator {
     rightArmGroup.add(rightGlove)
 
     // ==========================================
-    // TACTICAL ASSAULT RIFLE
+    // TACTICAL WEAPON (Rifle or RPG-7 Bazooka)
     // ==========================================
-    const gunGroup = new THREE.Group()
-    gunGroup.position.set(-0.06, -0.36, 0.16)
-    rightArmGroup.add(gunGroup)
+    let gunGroup = new THREE.Group()
+    let muzzleFlash: THREE.Mesh
 
-    // Receiver & Upper Housing
-    const gunBody = new THREE.Mesh(
-      new THREE.BoxGeometry(0.05, 0.09, 0.44),
-      mats.rifleMat
-    )
-    gunBody.position.set(0, 0, 0.12)
-    gunGroup.add(gunBody)
+    if (isVip) {
+      const bazooka3d = WeaponModelGenerator.createThirdPersonBazooka()
+      gunGroup = bazooka3d.group
+      muzzleFlash = bazooka3d.muzzleFlash
+      // Shoulder-mounted RPG-7 Bazooka pointing forward (+Z)
+      gunGroup.position.set(0.05, 0.02, 0.08)
+      gunGroup.rotation.set(0.45, 0, 0)
+      rightArmGroup.add(gunGroup)
+    } else {
+      gunGroup.position.set(-0.06, -0.36, 0.16)
+      rightArmGroup.add(gunGroup)
 
-    // Tactical Barrel with Muzzle Brake
-    const barrel = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.012, 0.012, 0.35, 10),
-      mats.rifleMat
-    )
-    barrel.rotation.x = Math.PI / 2
-    barrel.position.set(0, 0.02, 0.46)
-    gunGroup.add(barrel)
+      // Receiver & Upper Housing
+      const gunBody = new THREE.Mesh(
+        new THREE.BoxGeometry(0.05, 0.09, 0.44),
+        mats.rifleMat
+      )
+      gunBody.position.set(0, 0, 0.12)
+      gunGroup.add(gunBody)
 
-    // Curved Magazine
-    const mag = new THREE.Mesh(
-      new THREE.BoxGeometry(0.04, 0.16, 0.08),
-      mats.gearMat
-    )
-    mag.position.set(0, -0.11, 0.15)
-    mag.rotation.x = 0.22
-    gunGroup.add(mag)
+      // Tactical Barrel with Muzzle Brake
+      const barrel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.012, 0.012, 0.35, 10),
+        mats.rifleMat
+      )
+      barrel.rotation.x = Math.PI / 2
+      barrel.position.set(0, 0.02, 0.46)
+      gunGroup.add(barrel)
 
-    // Optical Holographic Red Dot Sight
-    const sightBase = new THREE.Mesh(
-      new THREE.BoxGeometry(0.038, 0.045, 0.11),
-      mats.hardwareMat
-    )
-    sightBase.position.set(0, 0.075, 0.11)
-    gunGroup.add(sightBase)
+      // Curved Magazine
+      const mag = new THREE.Mesh(
+        new THREE.BoxGeometry(0.04, 0.16, 0.08),
+        mats.gearMat
+      )
+      mag.position.set(0, -0.11, 0.15)
+      mag.rotation.x = 0.22
+      gunGroup.add(mag)
 
-    // Glowing Red Reticle Glass
-    const reticleGlass = new THREE.Mesh(
-      new THREE.BoxGeometry(0.025, 0.025, 0.005),
-      new THREE.MeshBasicMaterial({ color: 0xef4444 })
-    )
-    reticleGlass.position.set(0, 0.08, 0.16)
-    gunGroup.add(reticleGlass)
+      // Optical Holographic Red Dot Sight
+      const sightBase = new THREE.Mesh(
+        new THREE.BoxGeometry(0.038, 0.045, 0.11),
+        mats.hardwareMat
+      )
+      sightBase.position.set(0, 0.075, 0.11)
+      gunGroup.add(sightBase)
 
-    // Muzzle Flash Effect
-    const muzzleFlashGeom = new THREE.OctahedronGeometry(0.12, 0)
-    const muzzleFlashMat = new THREE.MeshBasicMaterial({ color: 0xffd166 })
-    const muzzleFlash = new THREE.Mesh(muzzleFlashGeom, muzzleFlashMat)
-    muzzleFlash.position.set(0, 0.02, 0.68)
-    muzzleFlash.visible = false
-    gunGroup.add(muzzleFlash)
+      // Glowing Red Reticle Glass
+      const reticleGlass = new THREE.Mesh(
+        new THREE.BoxGeometry(0.025, 0.025, 0.005),
+        new THREE.MeshBasicMaterial({ color: 0xef4444 })
+      )
+      reticleGlass.position.set(0, 0.08, 0.16)
+      gunGroup.add(reticleGlass)
+
+      // Muzzle Flash Effect
+      const muzzleFlashGeom = new THREE.OctahedronGeometry(0.12, 0)
+      const muzzleFlashMat = new THREE.MeshBasicMaterial({ color: 0xffd166 })
+      muzzleFlash = new THREE.Mesh(muzzleFlashGeom, muzzleFlashMat)
+      muzzleFlash.position.set(0, 0.02, 0.68)
+      muzzleFlash.visible = false
+      gunGroup.add(muzzleFlash)
+    }
 
     // ==========================================
     // 4. LEGS, KNEE PADS & COMBAT BOOTS
@@ -560,6 +604,47 @@ export class OperatorModelGenerator {
     rightLegGroup.add(rightBoot)
     attachHitbox(rightBoot, 'leg')
 
+    let updateOverheadBadge: ((hp: number, maxHp: number) => void) | undefined
+    if (isVip) {
+      const badgeCanvas = document.createElement('canvas')
+      badgeCanvas.width = 256
+      badgeCanvas.height = 68
+      const bCtx = badgeCanvas.getContext('2d')!
+      const badgeTex = new THREE.CanvasTexture(badgeCanvas)
+
+      const drawBadge = (hp: number, maxHp: number) => {
+        bCtx.clearRect(0, 0, 256, 68)
+        bCtx.fillStyle = 'rgba(9, 13, 22, 0.85)'
+        bCtx.strokeStyle = '#facc15'
+        bCtx.lineWidth = 3
+        bCtx.beginPath()
+        bCtx.roundRect(6, 4, 244, 60, 10)
+        bCtx.fill()
+        bCtx.stroke()
+
+        bCtx.fillStyle = '#facc15'
+        bCtx.font = 'bold 18px sans-serif'
+        bCtx.textAlign = 'center'
+        bCtx.fillText(`★ ${entityName.toUpperCase()}`, 128, 28)
+
+        const ratio = Math.max(0, Math.min(1, hp / Math.max(1, maxHp)))
+        bCtx.fillStyle = '#1e293b'
+        bCtx.fillRect(24, 40, 208, 12)
+        bCtx.fillStyle = ratio > 0.5 ? '#10b981' : ratio > 0.25 ? '#f59e0b' : '#ef4444'
+        bCtx.fillRect(24, 40, 208 * ratio, 12)
+        badgeTex.needsUpdate = true
+      }
+
+      drawBadge(150, 150)
+      updateOverheadBadge = drawBadge
+
+      const spriteMat = new THREE.SpriteMaterial({ map: badgeTex, transparent: true, depthTest: false })
+      const sprite = new THREE.Sprite(spriteMat)
+      sprite.position.set(0, 2.15, 0)
+      sprite.scale.set(1.35, 0.36, 1)
+      root.add(sprite)
+    }
+
     const limbs: OperatorLimbs = {
       headGroup,
       torsoGroup,
@@ -571,6 +656,6 @@ export class OperatorModelGenerator {
       muzzleFlash
     }
 
-    return { root, hitboxes, limbs }
+    return { root, hitboxes, limbs, updateOverheadBadge }
   }
 }

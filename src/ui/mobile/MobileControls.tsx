@@ -26,6 +26,7 @@ export const MobileControls: React.FC = () => {
   const activeWeaponId = useGameStore((state) => state.activeWeaponId)
   const currentSlot = useGameStore((state) => state.currentSlot)
   const weaponStates = useGameStore((state) => state.weaponStates)
+  const isBodyguardEnabled = useGameStore((state) => state.isBodyguardEnabled)
   const setIsScoreboardOpen = useGameStore((state) => state.setIsScoreboardOpen)
   const setGameStatus = useGameStore((state) => state.setGameStatus)
 
@@ -346,6 +347,22 @@ export const MobileControls: React.FC = () => {
           title={isFullscreen ? 'Keluar Layar Penuh' : 'Layar Penuh (Fullscreen)'}
         >
           {isFullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
+        </button>
+        <button
+          type="button"
+          className="mobile-round-btn"
+          onTouchStart={(e) => {
+            e.stopPropagation()
+            useGameStore.getState().toggleBodyguards()
+            gameEngine.inputManager.triggerHaptic(18)
+          }}
+          title="Toggle 4 Bodyguard Bazooka"
+          style={{
+            borderColor: isBodyguardEnabled ? '#facc15' : undefined,
+            color: isBodyguardEnabled ? '#facc15' : undefined
+          }}
+        >
+          <Shield size={18} />
         </button>
         <button
           type="button"

@@ -6,6 +6,7 @@ import { BulletManager } from '../weapons/BulletManager'
 import { MapManager } from '../maps/MapManager'
 import { Player } from '../entities/Player'
 import { BotManager } from '../ai/BotManager'
+import { BodyguardManager } from '../ai/BodyguardManager'
 import { TankManager } from '../entities/TankManager'
 import { useGameStore } from '../../stores/useGameStore'
 import { realtimeManager } from '../../services/supabase/realtime'
@@ -24,6 +25,7 @@ export class GameEngine {
   public mapManager!: MapManager
   public player!: Player
   public botManager!: BotManager
+  public bodyguardManager!: BodyguardManager
   public tankManager!: TankManager
 
   // Lighting
@@ -79,6 +81,7 @@ export class GameEngine {
     this.tankManager = new TankManager(this.scene, this.bulletManager)
     this.mapManager = new MapManager(this.scene, this.physics)
     this.botManager = new BotManager(this.scene)
+    this.bodyguardManager = new BodyguardManager(this.scene, this.bulletManager)
     this.player = new Player(this.camera, this.bulletManager)
     this.scene.add(this.camera)
 
@@ -170,7 +173,10 @@ export class GameEngine {
     )
 
     // Spawn Arena Tanks on the tactical battlefield
-    this.tankManager.spawnTanksForMap(mapId)
+    this.tankManager.spawnTanksForMap(mapId, this.mapManager.mapBounds)
+
+    // Clean any existing bodyguards before match start
+    this.bodyguardManager.cleanup()
   }
 
   public startMatch() {
@@ -197,7 +203,7 @@ export class GameEngine {
     this.inputManager.reset()
 
     // Spawn Arena Tanks fresh for the match
-    this.tankManager.spawnTanksForMap(this.mapManager.getCurrentMapId())
+    this.tankManager.spawnTanksForMap(this.mapManager.getCurrentMapId(), this.mapManager.mapBounds)
 
     // Respawn bots fresh at ground level
     this.botManager.spawnBots(
@@ -206,6 +212,12 @@ export class GameEngine {
       this.mapManager.ctSpawn,
       this.bulletManager
     )
+
+    // Respawn 4 Bodyguards only if player toggled the feature ON
+    this.bodyguardManager.cleanup()
+    if (store.isBodyguardEnabled && !store.isOnlineRoom) {
+      this.bodyguardManager.spawnSquad(this.player.position, this.player.yaw, this.mapManager.mapBounds)
+    }
 
     if (!store.isMobile) {
       this.inputManager.requestPointerLock()
@@ -295,34 +307,53 @@ export class GameEngine {
     })
     const allTargets = [...this.botManager.allHitboxes, ...remoteHitboxes]
 
-    // 3. Update Battle Tank Subsystem (Driving, Turret Aiming, 120mm Cannon, Boarding)
+    // 3. Update Battle Tank Subsystem (Driving, Turret Aiming, 120mm Cannon, Boarding, Bot Ramming)
     this.tankManager.update(
       dt,
       this.player,
       this.camera,
       frameInput,
       this.mapManager.collidableMeshes,
-      allTargets
+      allTargets,
+      this.botManager.bots
     )
+
+    const combinedCollidables = [...this.mapManager.collidableMeshes, ...this.tankManager.collidableMeshes]
 
     // 4. Update Player
     this.player.update(
       dt,
       frameInput,
-      [...this.mapManager.collidableMeshes, ...this.tankManager.collidableMeshes],
+      combinedCollidables,
       allTargets
     )
 
     // 5. Update Bullet Tracers, Rockets & Explosions
     this.bulletManager.update(dt)
 
-    // 6. Update Bot AI (only during ACTIVE combat)
-    this.botManager.update(dt, this.player, this.mapManager.collidableMeshes)
+    // 6. Update Optional 4 VIP Bazooka Bodyguards
+    const occupiedTank = this.tankManager.getOccupiedTank()
+    this.bodyguardManager.update(
+      dt,
+      this.player,
+      occupiedTank ? occupiedTank.hullYaw : null,
+      this.botManager.bots,
+      combinedCollidables,
+      this.mapManager.mapBounds
+    )
 
-    // 7. Update Multiplayer Remote Players
+    // 7. Update Bot AI (only during ACTIVE combat)
+    this.botManager.update(
+      dt,
+      this.player,
+      combinedCollidables,
+      this.bodyguardManager.bodyguards
+    )
+
+    // 8. Update Multiplayer Remote Players
     realtimeManager.update(dt)
 
-    // 8. Render Frame
+    // 9. Render Frame
     this.renderer.render(this.scene, this.camera)
 
     this.animationFrameId = requestAnimationFrame(this.gameLoop)
@@ -345,6 +376,7 @@ export class GameEngine {
     this.physics.destroy()
     this.bulletManager.cleanup()
     this.tankManager.cleanup()
+    this.bodyguardManager.cleanup()
     this.mapManager.cleanup()
     this.botManager.cleanup()
 

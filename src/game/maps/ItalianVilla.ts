@@ -226,34 +226,38 @@ export class ItalianVilla {
     // ==========================================================
     // 8. TUSCAN RESIDENTIAL QUARTERS, CHAPELS & FORTRESS GATES
     // ==========================================================
-    // Building 1: San Marco Chapel & Sanctuary (SE: x = 68, z = 55)
+    // Building 1: San Marco Chapel & Sanctuary (SE: x = 68, z = 55, roof y = 8.0, west edge x = 57)
     this.createWall(68, 4.0, 55, 22, 8, 20, physics)
     this.createCoverWall(68, 8.6, 44.5, 22, 1.2, 0.5, physics)
     this.createCoverWall(68, 8.6, 65.5, 22, 1.2, 0.5, physics)
     this.createCoverWall(79.5, 8.6, 55, 0.5, 1.2, 20, physics)
-    this.createRamp(54, 4.0, 55, 4, 0.3, 16, 0.28, physics)
+    this.createRamp(55, 4.0, 55, 4, 0.35, 19.5, 0.43, physics)
+    this.createSkybridge(56, 7.85, 46.2, 4.5, 0.35, 3.2, physics)
     this.createSign(68, 5.0, 44.8, 8, 2.0, 0, 'KAPEL SAN MARCO KOTA KUNO', 'LANTAI 2 - BALKONI BIARA', { theme: 'vintage', code: 'SAN-MARCO' })
 
-    // Building 2: Olive Oil Press Mill & Tasting Cantina (NE: x = 68, z = -55)
+    // Building 2: Olive Oil Press Mill & Tasting Cantina (NE: x = 68, z = -55, roof y = 7.0, west edge x = 57)
     this.createWall(68, 3.5, -55, 22, 7, 20, physics)
     this.createCoverWall(68, 7.6, -44.5, 22, 1.2, 0.5, physics)
     this.createCoverWall(79.5, 7.6, -55, 0.5, 1.2, 20, physics)
-    this.createRamp(54, 3.5, -55, 4, 0.3, 14, -0.28, physics)
+    this.createRamp(55, 3.5, -55, 4, 0.35, 17.5, -0.42, physics)
+    this.createSkybridge(56, 6.85, -47.2, 4.5, 0.35, 3.2, physics)
     this.createSign(68, 4.5, -44.8, 8, 2.0, Math.PI, 'PABRIK PENGGILINGAN ZAITUN', 'DEPO PENYIMPANAN MINYAK ZAITUN', { theme: 'vintage' })
 
-    // Building 3: Old Town Street Terraced Shophouses (SW: x = -70, z = 55)
+    // Building 3: Old Town Street Terraced Shophouses (SW: x = -70, z = 55, roof y = 8.0, east edge x = -59)
     this.createWall(-70, 4.0, 55, 22, 8, 20, physics)
     this.createCoverWall(-70, 8.6, 44.5, 22, 1.2, 0.5, physics)
     this.createCoverWall(-70, 8.6, 65.5, 22, 1.2, 0.5, physics)
     this.createCoverWall(-81.5, 8.6, 55, 0.5, 1.2, 20, physics)
-    this.createRamp(-56, 4.0, 55, 4, 0.3, 16, 0.28, physics)
+    this.createRamp(-57, 4.0, 55, 4, 0.35, 19.5, 0.43, physics)
+    this.createSkybridge(-58, 7.85, 46.2, 4.5, 0.35, 3.2, physics)
     this.createSign(-70, 5.0, 44.8, 8, 2.0, 0, 'RUKO MEDITERANIA KOTA TUA', 'LANTAI 2 - TERAS PEDAGANG KERAMIK', { theme: 'vintage' })
 
-    // Building 4: Porta Nuova Fortress Bastion Gatehouse (NW: x = -70, z = -55)
+    // Building 4: Porta Nuova Fortress Bastion Gatehouse (NW: x = -70, z = -55, roof y = 7.0, east edge x = -59)
     this.createWall(-70, 3.5, -55, 22, 7, 20, physics)
     this.createCoverWall(-70, 7.6, -44.5, 22, 1.2, 0.5, physics)
     this.createCoverWall(-81.5, 7.6, -55, 0.5, 1.2, 20, physics)
-    this.createRamp(-56, 3.5, -55, 4, 0.3, 14, -0.28, physics)
+    this.createRamp(-57, 3.5, -55, 4, 0.35, 17.5, -0.42, physics)
+    this.createSkybridge(-58, 6.85, -47.2, 4.5, 0.35, 3.2, physics)
     this.createSign(-70, 4.5, -44.8, 8, 2.0, Math.PI, 'BENTENG PORTA NUOVA', 'POS PENJAGA GERBANG UTARA', { theme: 'military' })
 
     // Building 5: Gelateria & Artisan Bakery Cafe (SW Base: x = -35, z = 85)
@@ -310,6 +314,7 @@ export class ItalianVilla {
     mesh.position.set(x, y, z)
     mesh.rotation.y = rotY
     mesh.castShadow = true
+    mesh.userData.isSign = true
     this.group.add(mesh)
     this.collidableMeshes.push(mesh)
   }
@@ -328,6 +333,9 @@ export class ItalianVilla {
     mesh.position.set(x, y, z)
     mesh.castShadow = true
     mesh.receiveShadow = true
+    if (Math.abs(x) >= 118 || Math.abs(z) >= 118) {
+      mesh.userData.isPerimeterWall = true
+    }
     this.group.add(mesh)
     this.collidableMeshes.push(mesh)
     physics.createBox(x, y, z, w / 2, h / 2, d / 2, true)
@@ -387,6 +395,7 @@ export class ItalianVilla {
     mesh.rotation.x = rotX
     mesh.castShadow = true
     mesh.receiveShadow = true
+    mesh.userData.isRamp = true
     this.group.add(mesh)
     this.collidableMeshes.push(mesh)
     physics.createBox(x, y, z, w / 2, h / 2, d / 2, true)

@@ -1,5 +1,5 @@
 import React from 'react'
-import { Play, Settings, MapPin, Home, RotateCcw } from 'lucide-react'
+import { Play, Settings, MapPin, Home, RotateCcw, Shield } from 'lucide-react'
 import { useGameStore } from '../../stores/useGameStore'
 import { gameEngine } from '../../game/core/GameEngine'
 
@@ -11,6 +11,9 @@ interface Props {
 export const PauseModal: React.FC<Props> = ({ onOpenSettings, onOpenMapSelect }) => {
   const setGameStatus = useGameStore((state) => state.setGameStatus)
   const currentMap = useGameStore((state) => state.currentMap)
+  const isBodyguardEnabled = useGameStore((state) => state.isBodyguardEnabled)
+  const isOnlineRoom = useGameStore((state) => state.isOnlineRoom)
+  const toggleBodyguards = useGameStore((state) => state.toggleBodyguards)
 
   const handleResume = () => {
     setGameStatus('PLAYING')
@@ -38,6 +41,21 @@ export const PauseModal: React.FC<Props> = ({ onOpenSettings, onOpenMapSelect })
             <Play size={20} />
             <span>RESUME COMBAT</span>
           </button>
+
+          {!isOnlineRoom && (
+            <button
+              type="button"
+              className="btn-pause-action"
+              onClick={toggleBodyguards}
+              style={{
+                borderColor: isBodyguardEnabled ? 'rgba(250, 204, 21, 0.7)' : undefined,
+                color: isBodyguardEnabled ? '#fde047' : undefined
+              }}
+            >
+              <Shield size={20} />
+              <span>BODYGUARD 4x BAZOOKA: {isBodyguardEnabled ? 'ON' : 'OFF'}</span>
+            </button>
+          )}
 
           <button type="button" className="btn-pause-action" onClick={handleRestart}>
             <RotateCcw size={20} />

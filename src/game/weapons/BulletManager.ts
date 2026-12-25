@@ -4,7 +4,7 @@ import { useGameStore } from '../../stores/useGameStore'
 import { useRoomStore } from '../../stores/useRoomStore'
 import { realtimeManager } from '../../services/supabase/realtime'
 import { WEAPON_DEFINITIONS } from './definitions/weapons'
-import type { WeaponId } from '../../types/game.types'
+import type { AttackerInfo, WeaponId } from '../../types/game.types'
 
 interface ActiveTracer {
   line: THREE.Line
@@ -28,6 +28,8 @@ interface ActiveRocket {
   blastRadius: number
   hitMeshes: THREE.Object3D[]
   isTankShell?: boolean
+  attackerInfo?: AttackerInfo
+  ignoreRoot?: THREE.Object3D
 }
 
 interface ActiveExplosion {
@@ -56,11 +58,23 @@ export class BulletManager {
     this.scene = scene
   }
 
+  private isDescendantOf(obj: THREE.Object3D, root?: THREE.Object3D): boolean {
+    if (!root) return false
+    let cur: THREE.Object3D | null = obj
+    while (cur) {
+      if (cur === root) return true
+      cur = cur.parent
+    }
+    return false
+  }
+
   public fireBullet(
     origin: THREE.Vector3,
     direction: THREE.Vector3,
     weaponId: WeaponId,
-    hitMeshes: THREE.Object3D[]
+    hitMeshes: THREE.Object3D[],
+    attackerInfo?: AttackerInfo,
+    ignoreRoot?: THREE.Object3D
   ): { hit: boolean; isHeadshot: boolean; point: THREE.Vector3 | null; targetName?: string } {
     const config = WEAPON_DEFINITIONS[weaponId]
 
@@ -69,13 +83,16 @@ export class BulletManager {
 
     // BAZOOKA: Launch high-explosive rocket projectile instead of instant hitscan!
     if (weaponId === 'bazooka') {
-      this.fireRocket(origin, direction, hitMeshes, config.damage, 6.5, false)
+      this.fireRocket(origin, direction, hitMeshes, config.damage, 6.5, false, attackerInfo, ignoreRoot)
       return { hit: true, isHeadshot: false, point: null, targetName: 'Rocket' }
     }
 
     // Raycast for standard hitscan bullets (AK47, M4A1, AWP, SSG08, Deagle, Knife, Minigun)
     const raycaster = new THREE.Raycaster(origin, direction, 0.1, 250)
-    const intersects = raycaster.intersectObjects(hitMeshes, true)
+    const rawIntersects = raycaster.intersectObjects(hitMeshes, true)
+    const intersects = ignoreRoot
+      ? rawIntersects.filter((h) => !this.isDescendantOf(h.object, ignoreRoot))
+      : rawIntersects
 
     let endPoint = origin.clone().add(direction.clone().multiplyScalar(100))
     let hitSomething = false
@@ -87,23 +104,31 @@ export class BulletManager {
       endPoint = hit.point
       hitSomething = true
 
-      // Check if target has hitbox data
+      // Check if target has hitbox or tank data
       let currentObj: THREE.Object3D | null = hit.object
-      while (currentObj && !currentObj.userData.hitboxType && currentObj.parent) {
+      while (currentObj && !currentObj.userData.hitboxType && !currentObj.userData.isTank && currentObj.parent) {
         currentObj = currentObj.parent
       }
 
-      if (currentObj && currentObj.userData.hitboxType) {
+      if (currentObj && currentObj.userData.isTank && !attackerInfo) {
+        // Player hit an unoccupied/enemy tank hull
+        if (typeof currentObj.userData.onHit === 'function') {
+          currentObj.userData.onHit(config.damage)
+        }
+        this.createImpactSparks(endPoint, hit.face?.normal || new THREE.Vector3(0, 1, 0))
+      } else if (currentObj && currentObj.userData.hitboxType) {
         const hitboxType = currentObj.userData.hitboxType
         isHeadshot = hitboxType === 'head'
         targetName = currentObj.userData.entityName || 'Enemy'
         const targetTeam = currentObj.userData.team
-        const myTeam = useRoomStore.getState().myTeam
+        const shooterTeam = attackerInfo?.team || useRoomStore.getState().myTeam
 
         // Friendly Fire Check: Is target on the same team?
-        if (targetTeam && targetTeam === myTeam) {
-          audioManager.playDryFire()
-          useGameStore.getState().triggerAmmoNotice(`🛡️ REKAN SATU TIM (${targetName})! Tembakan ke kawan tidak berlaku.`)
+        if (targetTeam && targetTeam === shooterTeam) {
+          if (!attackerInfo) {
+            audioManager.playDryFire()
+            useGameStore.getState().triggerAmmoNotice(`🛡️ REKAN SATU TIM (${targetName})! Tembakan ke kawan tidak berlaku.`)
+          }
           this.createTracer(origin, endPoint)
           return { hit: true, isHeadshot: false, point: endPoint, targetName: `${targetName} (Rekan)` }
         }
@@ -115,26 +140,28 @@ export class BulletManager {
 
         // Notify bot or target entity
         if (typeof currentObj.userData.onHit === 'function') {
-          currentObj.userData.onHit(damage, isHeadshot)
+          currentObj.userData.onHit(damage, isHeadshot, attackerInfo)
         }
 
-        // Multiplayer Remote Player damage broadcast
+        // Multiplayer Remote Player damage broadcast (only for local player)
         const remoteEntityId = currentObj.userData.entityId
-        if (remoteEntityId && realtimeManager.currentRoomId) {
+        if (!attackerInfo && remoteEntityId && realtimeManager.currentRoomId) {
           const myName = useGameStore.getState().scoreboard.find((p) => p.id === 'player-1')?.name?.replace(' (You)', '') || 'Striker'
           realtimeManager.broadcastDamage(
             remoteEntityId,
             damage,
             isHeadshot,
             myName,
-            myTeam,
+            shooterTeam,
             config.name
           )
         }
 
-        // Trigger hitmarker for enemy
-        audioManager.playHitmarker(isHeadshot)
-        useGameStore.getState().triggerHitmarker(isHeadshot)
+        // Trigger hitmarker for local player shots
+        if (!attackerInfo?.isBodyguard) {
+          audioManager.playHitmarker(isHeadshot)
+          useGameStore.getState().triggerHitmarker(isHeadshot)
+        }
       } else {
         // Hit environment (wall, crate, floor) -> create sparks
         this.createImpactSparks(endPoint, hit.face?.normal || new THREE.Vector3(0, 1, 0))
@@ -153,7 +180,9 @@ export class BulletManager {
     hitMeshes: THREE.Object3D[],
     damage = 180,
     blastRadius = 6.5,
-    isTankShell = false
+    isTankShell = false,
+    attackerInfo?: AttackerInfo,
+    ignoreRoot?: THREE.Object3D
   ) {
     const rocketGroup = new THREE.Group()
     rocketGroup.position.copy(origin)
@@ -232,17 +261,21 @@ export class BulletManager {
       damage,
       blastRadius,
       hitMeshes,
-      isTankShell
+      isTankShell,
+      attackerInfo,
+      ignoreRoot
     })
   }
 
   public fireTankShell(
     origin: THREE.Vector3,
     direction: THREE.Vector3,
-    allTargets: THREE.Object3D[]
+    hitMeshes: THREE.Object3D[],
+    attackerInfo?: AttackerInfo,
+    ignoreRoot?: THREE.Object3D
   ) {
     audioManager.playTankCannonSound()
-    this.fireRocket(origin, direction, allTargets, 240, 8.5, true)
+    this.fireRocket(origin, direction, hitMeshes, 240, 8.5, true, attackerInfo, ignoreRoot)
   }
 
   public createExplosion(
@@ -250,7 +283,9 @@ export class BulletManager {
     damage: number,
     blastRadius: number,
     allTargets: THREE.Object3D[],
-    isTankShell = false
+    isTankShell = false,
+    attackerInfo?: AttackerInfo,
+    ignoreRoot?: THREE.Object3D
   ) {
     audioManager.playExplosionSound()
 
@@ -298,17 +333,28 @@ export class BulletManager {
 
     // 5. Calculate Radial AoE Damage for bots and targets within blast radius
     const uniqueEntitiesHit = new Set<string>()
-    const myTeam = useRoomStore.getState().myTeam
+    const shooterTeam = attackerInfo?.team || useRoomStore.getState().myTeam
+    let hitAnyEnemy = false
 
     allTargets.forEach((obj) => {
+      if (ignoreRoot && this.isDescendantOf(obj, ignoreRoot)) return
+
       let targetObj: THREE.Object3D | null = obj
       while (targetObj && !targetObj.userData.hitboxType && !targetObj.userData.isTank && targetObj.parent) {
         targetObj = targetObj.parent
       }
 
-      if (targetObj && targetObj.userData) {
+      if (targetObj && targetObj.userData && (targetObj.userData.hitboxType || targetObj.userData.isTank)) {
         const entityKey = targetObj.userData.entityId || targetObj.userData.entityName || targetObj.id.toString()
         if (uniqueEntitiesHit.has(entityKey)) return
+
+        // Do not let allied bodyguard rockets damage the tank piloted by the player!
+        if (targetObj.userData.isTank) {
+          const tankRef = targetObj.userData.tankRef
+          if (attackerInfo?.isBodyguard && tankRef?.isOccupied) {
+            return
+          }
+        }
 
         const targetPos = new THREE.Vector3()
         targetObj.getWorldPosition(targetPos)
@@ -317,26 +363,29 @@ export class BulletManager {
         if (dist <= blastRadius) {
           uniqueEntitiesHit.add(entityKey)
 
-          // Friendly fire check
+          // Friendly fire check (protects allies & bodyguards)
           const targetTeam = targetObj.userData.team
-          if (targetTeam && targetTeam === myTeam) {
+          if (targetTeam && targetTeam === shooterTeam) {
             return
           }
 
           // Damage falloff: Max at center, reduced towards blast edge
           const falloff = 1 - dist / blastRadius
-          const actualDamage = Math.max(25, Math.round(damage * falloff))
+          const actualDamage = Math.max(30, Math.round(damage * falloff))
 
           if (typeof targetObj.userData.onHit === 'function') {
-            targetObj.userData.onHit(actualDamage, false)
+            targetObj.userData.onHit(actualDamage, false, attackerInfo)
           }
 
-          // Trigger hitmarker for enemy
-          audioManager.playHitmarker(false)
-          useGameStore.getState().triggerHitmarker(false)
+          hitAnyEnemy = true
         }
       }
     })
+
+    if (hitAnyEnemy && !attackerInfo?.isBodyguard) {
+      audioManager.playHitmarker(false)
+      useGameStore.getState().triggerHitmarker(false)
+    }
   }
 
   private createTracer(start: THREE.Vector3, end: THREE.Vector3) {
@@ -403,7 +452,10 @@ export class BulletManager {
       // Raycast along step vector for precise obstacle & entity collision
       const rayDir = stepVec.clone().normalize()
       const raycaster = new THREE.Raycaster(prevPos, rayDir, 0.05, stepDist + 0.15)
-      const hits = raycaster.intersectObjects(rocket.hitMeshes, true)
+      const rawHits = raycaster.intersectObjects(rocket.hitMeshes, true)
+      const hits = rocket.ignoreRoot
+        ? rawHits.filter((h) => !this.isDescendantOf(h.object, rocket.ignoreRoot))
+        : rawHits
 
       let collided = false
       let hitPoint = nextPos
@@ -425,7 +477,15 @@ export class BulletManager {
 
       if (collided) {
         // Detonate rocket
-        this.createExplosion(hitPoint, rocket.damage, rocket.blastRadius, rocket.hitMeshes, rocket.isTankShell)
+        this.createExplosion(
+          hitPoint,
+          rocket.damage,
+          rocket.blastRadius,
+          rocket.hitMeshes,
+          rocket.isTankShell,
+          rocket.attackerInfo,
+          rocket.ignoreRoot
+        )
         this.scene.remove(rocket.mesh)
         this.rockets.splice(i, 1)
       } else {

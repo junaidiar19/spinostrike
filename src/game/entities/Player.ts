@@ -22,12 +22,15 @@ export class Player {
   private walkSpeed = 6.0
   private sprintSpeed = 8.5
   private crouchSpeed = 3.0
-  private jumpForce = 8.2
+  private jumpForce = 10.2
+  private climbSpeed = 6.0
   private gravity = 24.0
 
   public isGrounded = true
   public isCrouching = false
   public isSprinting = false
+  public isWallClimbing = false
+  private climbAudioTimer = 0
 
   // Viewmodel & Weapon System
   private viewmodelContainer = new THREE.Group()
@@ -164,8 +167,80 @@ export class Player {
     this.velocity.x = moveDir.x * speed
     this.velocity.z = moveDir.z * speed
 
-    // Vertical physics (jump & gravity)
-    if (this.isGrounded) {
+    // Collision parameters
+    const playerRadius = 0.44
+    const eyeHeight = this.isCrouching ? 1.15 : 1.65
+    const currentFeetY = this.position.y - eyeHeight
+
+    // 1. Horizontal Movement Candidate (Target position)
+    let targetX = this.position.x + this.velocity.x * dt
+    let targetZ = this.position.z + this.velocity.z * dt
+
+    // Helper to get fresh or cached Box3
+    const getMeshBox = (mesh: THREE.Mesh): THREE.Box3 => {
+      if (mesh.userData.isDynamicCollider) {
+        return new THREE.Box3().setFromObject(mesh)
+      }
+      return mesh.userData.box3 || (mesh.userData.box3 = new THREE.Box3().setFromObject(mesh))
+    }
+
+    // 2. Parkour Wall-Climb / Auto-Mantle Probe (Hold Space against interior buildings/crates/towers)
+    this.isWallClimbing = false
+    let climbWallTopY = -Infinity
+    const climbInwardDir = new THREE.Vector3()
+
+    if (input.jump) {
+      const climbProbeRadius = playerRadius + 0.42 // 0.86m catches walls + inset rooftop parapet railings
+      for (const obj of collidableMeshes) {
+        if (!(obj instanceof THREE.Mesh) || !obj.geometry) continue
+        if (obj.userData.isRamp || obj.userData.isSign || obj.userData.isPerimeterWall || obj.userData.isTank) continue
+
+        const box = getMeshBox(obj)
+        if (box.max.y <= currentFeetY + 0.32) continue // Already above this surface
+        if (currentFeetY + eyeHeight + 0.3 < box.min.y) continue // Floating overhead structure above head
+
+        const closestX = Math.max(box.min.x, Math.min(box.max.x, targetX))
+        const closestZ = Math.max(box.min.z, Math.min(box.max.z, targetZ))
+        const dx = closestX - targetX
+        const dz = closestZ - targetZ
+        const distSq = dx * dx + dz * dz
+
+        if (distSq <= climbProbeRadius * climbProbeRadius) {
+          // Direction from player toward obstacle wall/center
+          const boxCenterX = (box.min.x + box.max.x) * 0.5
+          const boxCenterZ = (box.min.z + box.max.z) * 0.5
+          const toWall = new THREE.Vector3(
+            distSq > 0.0004 ? dx : boxCenterX - targetX,
+            0,
+            distSq > 0.0004 ? dz : boxCenterZ - targetZ
+          )
+          if (toWall.lengthSq() > 0.00001) toWall.normalize()
+
+          const facingDot = forward.x * toWall.x + forward.z * toWall.z
+          const movingDot = moveDir.lengthSq() > 0.01 ? moveDir.x * toWall.x + moveDir.z * toWall.z : 0
+
+          if (facingDot > 0.2 || movingDot > 0.2) {
+            this.isWallClimbing = true
+            if (box.max.y > climbWallTopY) {
+              climbWallTopY = box.max.y
+              climbInwardDir.copy(toWall)
+            }
+          }
+        }
+      }
+    }
+
+    // 3. Vertical Physics (Jump, Parkour Wall-Climb, & Gravity)
+    if (this.isWallClimbing) {
+      this.velocity.y = this.climbSpeed
+      this.isGrounded = false
+      this.climbAudioTimer += dt
+      if (this.climbAudioTimer >= 0.28) {
+        audioManager.playFootstep()
+        this.climbAudioTimer = 0
+      }
+    } else if (this.isGrounded) {
+      this.climbAudioTimer = 0
       if (input.jump) {
         this.velocity.y = this.jumpForce
         this.isGrounded = false
@@ -176,46 +251,84 @@ export class Player {
       this.velocity.y -= this.gravity * dt
     }
 
-    // Collision parameters
-    const playerRadius = 0.44
-    const eyeHeight = this.isCrouching ? 1.15 : 1.65
-    const currentFeetY = this.position.y - eyeHeight
+    // 4. Elevated Surface & Sloped Ramp Floor Detection (AABB + Downward Multi-Ray)
+    const stepUpTolerance = this.isGrounded ? 0.68 : 0.48
+    let nextY = this.position.y + this.velocity.y * dt
 
-    // 1. Horizontal Movement Candidate (Target position)
-    let targetX = this.position.x + this.velocity.x * dt
-    let targetZ = this.position.z + this.velocity.z * dt
+    // Auto-Mantle boost when climbing reaches the top lip of a building/parapet
+    if (this.isWallClimbing && nextY - eyeHeight >= climbWallTopY - 0.42) {
+      nextY = Math.max(nextY, climbWallTopY + eyeHeight + 0.06)
+      targetX += climbInwardDir.x * 0.42
+      targetZ += climbInwardDir.z * 0.42
+      this.velocity.y = 0
+      this.isWallClimbing = false
+    }
 
-    // 2. Vertical Physics & Elevated Surface Floor Detection
-    // Allows stepping up (0.55m) and jumping onto crates / platforms
-    const stepUpTolerance = this.isGrounded ? 0.55 : 0.45
-    const nextY = this.position.y + this.velocity.y * dt
     let floorY = 0
+    const nearbyWalkables: THREE.Mesh[] = []
 
-    // Check elevated obstacle floors (e.g. A-Site platform, catwalks, tops of crates)
-    for (const mesh of collidableMeshes) {
-      if (!(mesh instanceof THREE.Mesh) || !mesh.geometry) continue
-      const box: THREE.Box3 = mesh.userData.box3 || (mesh.userData.box3 = new THREE.Box3().setFromObject(mesh))
-      if (box.max.y <= 0.05) continue // skip flat ground
+    for (const obj of collidableMeshes) {
+      if (!(obj instanceof THREE.Mesh) || !obj.geometry) continue
+      if (obj.userData.isSign) continue
+      const box = getMeshBox(obj)
+      if (box.max.y <= 0.05) continue // skip flat base ground
 
-      // Check if player's horizontal footprint overlaps this obstacle at target position
-      const overlapsHorizontally =
-        targetX + playerRadius * 0.85 > box.min.x &&
-        targetX - playerRadius * 0.85 < box.max.x &&
-        targetZ + playerRadius * 0.85 > box.min.z &&
-        targetZ - playerRadius * 0.85 < box.max.z
+      // Broadphase check within player's horizontal neighborhood
+      if (
+        targetX + playerRadius + 0.45 > box.min.x &&
+        targetX - playerRadius - 0.45 < box.max.x &&
+        targetZ + playerRadius + 0.45 > box.min.z &&
+        targetZ - playerRadius - 0.45 < box.max.z
+      ) {
+        nearbyWalkables.push(obj)
 
-      if (overlapsHorizontally) {
-        // Can player step up or land on this surface?
-        if (currentFeetY + stepUpTolerance >= box.max.y) {
-          if (box.max.y > floorY) {
-            floorY = box.max.y
+        // Fast AABB floor support for flat non-ramp surfaces (crates, platforms, roofs, catwalks)
+        if (!obj.userData.isRamp) {
+          const overlapsFootprint =
+            targetX + playerRadius * 0.85 > box.min.x &&
+            targetX - playerRadius * 0.85 < box.max.x &&
+            targetZ + playerRadius * 0.85 > box.min.z &&
+            targetZ - playerRadius * 0.85 < box.max.z
+
+          if (overlapsFootprint && currentFeetY + stepUpTolerance >= box.max.y) {
+            if (box.max.y > floorY) {
+              floorY = box.max.y
+            }
+          }
+        }
+      }
+    }
+
+    // Downward multi-raycast onto sloped ramps and elevated meshes
+    if (nearbyWalkables.length > 0 && !this.isWallClimbing) {
+      const rayStartOffset = 1.25
+      const rayOriginY = currentFeetY + rayStartOffset
+      const maxDrop = Math.max(0.75, -this.velocity.y * dt + 0.5)
+      const downDir = new THREE.Vector3(0, -1, 0)
+      const rayOffsets: [number, number][] = [
+        [0, 0],
+        [0.24, 0],
+        [-0.24, 0],
+        [0, 0.24],
+        [0, -0.24]
+      ]
+      const downRay = new THREE.Raycaster()
+      downRay.near = 0.02
+      downRay.far = rayStartOffset + maxDrop
+
+      for (const [ox, oz] of rayOffsets) {
+        downRay.set(new THREE.Vector3(targetX + ox, rayOriginY, targetZ + oz), downDir)
+        const hits = downRay.intersectObjects(nearbyWalkables, false)
+        for (const hit of hits) {
+          if (hit.point.y <= currentFeetY + stepUpTolerance && hit.point.y > floorY) {
+            floorY = hit.point.y
           }
         }
       }
     }
 
     const currentEyeHeight = floorY + eyeHeight
-    if (nextY <= currentEyeHeight) {
+    if (!this.isWallClimbing && nextY <= currentEyeHeight) {
       this.position.y = currentEyeHeight
       this.isGrounded = true
       this.velocity.y = 0
@@ -224,23 +337,25 @@ export class Player {
       this.isGrounded = false
     }
 
-    // 3. Multi-pass Circle-AABB Minimum Translation Vector (MTV) Penetration Resolution
+    // 5. Multi-pass Circle-AABB Horizontal Wall Penetration Resolution
     const playerFeetY = this.position.y - eyeHeight
     for (let pass = 0; pass < 3; pass++) {
-      for (const mesh of collidableMeshes) {
-        if (!(mesh instanceof THREE.Mesh) || !mesh.geometry) continue
-        const box: THREE.Box3 = mesh.userData.box3 || (mesh.userData.box3 = new THREE.Box3().setFromObject(mesh))
+      for (const obj of collidableMeshes) {
+        if (!(obj instanceof THREE.Mesh) || !obj.geometry) continue
+        // Skip sloped ramps (walkable surfaces) and thin decorative wall signs
+        if (obj.userData.isRamp || obj.userData.isSign) continue
+
+        const box = getMeshBox(obj)
         if (box.max.y <= 0.05) continue // skip ground
 
-        // If player is on top of or standing on this obstacle, do not treat it as a side wall!
-        if (playerFeetY >= box.max.y - 0.25) continue
+        // If player is on top of or mantling onto this surface, do not treat it as a side wall!
+        if (playerFeetY >= box.max.y - 0.32) continue
 
         // Check if player body vertically overlaps with obstacle side walls
-        const playerBottom = playerFeetY + 0.1
+        const playerBottom = playerFeetY + 0.12
         const playerTop = this.position.y + 0.15
 
         if (playerBottom < box.max.y && playerTop > box.min.y) {
-          // Find closest point on obstacle box to player (targetX, targetZ)
           const closestX = Math.max(box.min.x, Math.min(box.max.x, targetX))
           const closestZ = Math.max(box.min.z, Math.min(box.max.z, targetZ))
 
@@ -272,6 +387,25 @@ export class Player {
       }
     }
 
+    // 6. Ceiling / Overhead Slab Head-Bump Check (tunnels & underpasses)
+    for (const obj of nearbyWalkables) {
+      if (obj.userData.isRamp || obj.userData.isSign) continue
+      const box = getMeshBox(obj)
+      const headTopY = this.position.y + 0.22
+      if (
+        box.min.y > playerFeetY + 0.85 &&
+        headTopY > box.min.y &&
+        playerFeetY < box.min.y &&
+        targetX + playerRadius * 0.7 > box.min.x &&
+        targetX - playerRadius * 0.7 < box.max.x &&
+        targetZ + playerRadius * 0.7 > box.min.z &&
+        targetZ - playerRadius * 0.7 < box.max.z
+      ) {
+        this.position.y = box.min.y - 0.22
+        if (this.velocity.y > 0) this.velocity.y = 0
+      }
+    }
+
     // Map outer perimeter boundary clamp (dynamic based on current map size)
     this.position.x = Math.max(-this.mapBounds.x, Math.min(this.mapBounds.x, targetX))
     this.position.z = Math.max(-this.mapBounds.z, Math.min(this.mapBounds.z, targetZ))
@@ -279,8 +413,8 @@ export class Player {
     // Update camera position
     this.camera.position.copy(this.position)
 
-    // 4. Footsteps & Bobbing
-    const isMoving = this.isGrounded && moveDir.lengthSq() > 0.01
+    // 7. Footsteps & Bobbing
+    const isMoving = (this.isGrounded && moveDir.lengthSq() > 0.01) || this.isWallClimbing
     if (isMoving) {
       this.bobTimer += dt * (this.isSprinting ? 14 : 10)
       this.stepTimer += dt * (this.isSprinting ? 1.4 : 1.0)

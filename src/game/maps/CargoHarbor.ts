@@ -245,34 +245,38 @@ export class CargoHarbor {
     // ==========================================================
     // 7. PORT PASSENGER TERMINALS, WAREHOUSES & CONTROL TOWERS
     // ==========================================================
-    // Building 1: Port Passenger Terminal & Customs Hall (NE: x = 70, z = -45)
+    // Building 1: Port Passenger Terminal & Customs Hall (NE: x = 70, z = -45, roof y = 8.0, west edge x = 59)
     this.createWall(70, 4.0, -45, 22, 8, 20, physics)
     this.createWall(70, 8.6, -55.5, 22, 1.2, 0.5, physics)
     this.createWall(70, 8.6, -34.5, 22, 1.2, 0.5, physics)
     this.createWall(81.5, 8.6, -45, 0.5, 1.2, 20, physics)
-    this.createRamp(56, 4.0, -45, 4, 0.3, 16, -0.28, physics)
+    this.createRamp(57, 4.0, -45, 4, 0.35, 19.5, -0.43, physics)
+    this.createWall(58, 7.85, -36.2, 4.5, 0.35, 3.2, physics)
     this.createSign(70, 5.0, -34.8, 8, 2.0, 0, 'TERMINAL PENUMPANG & IMIGRASI', 'LANTAI 2 - DECK OBSERVASI SAMUDERA', { theme: 'maritime', code: 'TERM-SEA-01' })
 
-    // Building 2: Bonded Cargo Warehouse Hangar (NW: x = -70, z = -45)
+    // Building 2: Bonded Cargo Warehouse Hangar (NW: x = -70, z = -45, roof y = 7.0, east edge x = -59)
     this.createWall(-70, 3.5, -45, 22, 7, 20, physics)
     this.createWall(-70, 7.6, -34.5, 22, 1.2, 0.5, physics)
     this.createWall(-81.5, 7.6, -45, 0.5, 1.2, 20, physics)
-    this.createRamp(-56, 3.5, -45, 4, 0.3, 14, -0.28, physics)
+    this.createRamp(-57, 3.5, -45, 4, 0.35, 17.5, -0.42, physics)
+    this.createWall(-58, 6.85, -37.2, 4.5, 0.35, 3.2, physics)
     this.createSign(-70, 4.5, -34.8, 8, 2.0, Math.PI, 'GUDANG BERIKAT KARGO INTERNASIONAL', 'PENYIMPANAN LOGISTIK PELABUHAN', { theme: 'industrial' })
 
-    // Building 3: Marine Freight Workshop & Spares Depot (SE: x = 70, z = 55)
+    // Building 3: Marine Freight Workshop & Spares Depot (SE: x = 70, z = 55, roof y = 8.0, west edge x = 59)
     this.createWall(70, 4.0, 55, 22, 8, 20, physics)
     this.createWall(70, 8.6, 44.5, 22, 1.2, 0.5, physics)
     this.createWall(70, 8.6, 65.5, 22, 1.2, 0.5, physics)
     this.createWall(81.5, 8.6, 55, 0.5, 1.2, 20, physics)
-    this.createRamp(56, 4.0, 55, 4, 0.3, 16, 0.28, physics)
+    this.createRamp(57, 4.0, 55, 4, 0.35, 19.5, 0.43, physics)
+    this.createWall(58, 7.85, 46.2, 4.5, 0.35, 3.2, physics)
     this.createSign(70, 5.0, 44.8, 8, 2.0, 0, 'BENGKEL MESIN KAPAL & ALAT DERMAGA', 'SPESIALISASI DIESEL & HYDRAULIC', { theme: 'industrial' })
 
-    // Building 4: Harbor Master & Port Traffic Control Tower (SW: x = -70, z = 60)
+    // Building 4: Harbor Master & Port Traffic Control Tower (SW: x = -70, z = 60, roof y = 8.0, east edge x = -61)
     this.createWall(-70, 4.0, 60, 18, 8, 18, physics)
     this.createWall(-70, 8.6, 50.5, 18, 1.2, 0.5, physics)
-    this.createWall(-81.5, 8.6, 60, 0.5, 1.2, 18, physics)
-    this.createRamp(-58, 4.0, 60, 4, 0.3, 16, 0.28, physics)
+    this.createWall(-79.5, 8.6, 60, 0.5, 1.2, 18, physics)
+    this.createRamp(-59, 4.0, 60, 4, 0.35, 19.5, 0.43, physics)
+    this.createWall(-60, 7.85, 51.2, 4.5, 0.35, 3.2, physics)
     this.createSign(-70, 5.0, 50.8, 8, 2.0, 0, 'MENARA LALU LINTAS LAUT (VTS)', 'LANTAI 2 - RADAR NAVIGASI KAPAL', { theme: 'maritime', code: 'VTS-RADAR' })
 
     // Building 5: Security Gate & Weighbridge Office (SW Base: x = -35, z = 85)
@@ -331,6 +335,7 @@ export class CargoHarbor {
     mesh.position.set(x, y, z)
     mesh.rotation.y = rotY
     mesh.castShadow = true
+    mesh.userData.isSign = true
     this.group.add(mesh)
     this.collidableMeshes.push(mesh)
   }
@@ -349,6 +354,9 @@ export class CargoHarbor {
     mesh.position.set(x, y, z)
     mesh.castShadow = true
     mesh.receiveShadow = true
+    if (Math.abs(x) >= 118 || Math.abs(z) >= 118) {
+      mesh.userData.isPerimeterWall = true
+    }
     this.group.add(mesh)
     this.collidableMeshes.push(mesh)
     physics.createBox(x, y, z, w / 2, h / 2, d / 2, true)
@@ -389,6 +397,7 @@ export class CargoHarbor {
     mesh.rotation.x = rotX
     mesh.castShadow = true
     mesh.receiveShadow = true
+    mesh.userData.isRamp = true
     this.group.add(mesh)
     this.collidableMeshes.push(mesh)
     physics.createBox(x, y, z, w / 2, h / 2, d / 2, true)

@@ -99,3 +99,23 @@ export interface HitmarkerState {
   isHeadshot: boolean
   timestamp: number
 }
+
+export interface BodyguardStatus {
+  id: string
+  name: string
+  callsign: string
+  health: number
+  maxHealth: number
+  isAlive: boolean
+  respawnTimer: number
+  state: 'ESCORT' | 'COMBAT' | 'DEAD'
+}
+
+export interface AttackerInfo {
+  id: string
+  name: string
+  team: Team
+  weaponName: string
+  isBodyguard?: boolean
+}
+

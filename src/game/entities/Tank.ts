@@ -11,6 +11,8 @@ export class Tank {
   public cannonGroup: THREE.Group = new THREE.Group()
   public barrelMesh!: THREE.Mesh
   public muzzleFlash!: THREE.Mesh
+  public hullColliderMesh!: THREE.Mesh
+  public mapBounds = { x: 116, z: 116 }
 
   public position: THREE.Vector3 = new THREE.Vector3()
   public velocity: THREE.Vector3 = new THREE.Vector3()
@@ -38,6 +40,7 @@ export class Tank {
   private bulletManager: BulletManager
   private tracksAnimationTimer: number = 0
   private roadWheels: THREE.Mesh[] = []
+  private lastCollidables: THREE.Object3D[] = []
 
   // Enhanced Military Main Battle Tank Materials
   private armorMat = new THREE.MeshStandardMaterial({
@@ -577,35 +580,182 @@ export class Tank {
     this.muzzleFlash.visible = false
     this.cannonGroup.add(this.muzzleFlash)
 
-    // Primary Hitbox on Tank Body
-    mainHull.userData = {
+    // Solid Full-Footprint Invisible Physics Collider Mesh (covers tracks + hull: 4.1m x 2.3m x 6.7m)
+    const colliderGeom = new THREE.BoxGeometry(4.1, 2.3, 6.7)
+    const colliderMat = new THREE.MeshBasicMaterial({ visible: false })
+    this.hullColliderMesh = new THREE.Mesh(colliderGeom, colliderMat)
+    this.hullColliderMesh.position.set(0, 1.15, 0)
+    this.hullColliderMesh.userData = {
+      isTank: true,
+      isDynamicCollider: true,
+      isPerimeterWall: false,
+      tankRef: this,
+      entityName: 'Tempur Tank MBT',
+      team: 'NEUTRAL',
+      onHit: (damage: number) => this.takeDamage(damage)
+    }
+    this.hullGroup.add(this.hullColliderMesh)
+
+    // Primary Hitbox on Tank Body & Turret
+    const tankHitData = {
       isTank: true,
       tankRef: this,
       entityName: 'Tempur Tank MBT',
       team: 'NEUTRAL',
       onHit: (damage: number) => this.takeDamage(damage)
     }
+    mainHull.userData = { ...tankHitData }
+    turretBody.userData = { ...tankHitData }
+  }
+
+  private isOwnMesh(obj: THREE.Object3D): boolean {
+    let cur: THREE.Object3D | null = obj
+    while (cur) {
+      if (cur === this.mesh) return true
+      cur = cur.parent
+    }
+    return false
+  }
+
+  /**
+   * Multi-point Oriented Hull Collision against all walls, buildings, crates, and other tanks.
+   * Uses 8 sample spheres arranged along the rotated tank chassis (4.2m wide x 6.8m long)
+   * so the tank stops cleanly and slides along walls at angles without clipping through buildings.
+   */
+  private resolveHullCollisions(nextPos: THREE.Vector3, collidableMeshes: THREE.Object3D[]) {
+    const samplePointsLocal: [number, number, number][] = [
+      [0, -2.75, 0.72],     // Front Nose Center
+      [-1.45, -2.55, 0.68], // Front Left Track Corner
+      [1.45, -2.55, 0.68],  // Front Right Track Corner
+      [-1.48, 0.0, 0.68],   // Mid Left Side Skirt
+      [1.48, 0.0, 0.68],    // Mid Right Side Skirt
+      [0, 2.75, 0.72],      // Rear Engine Deck Center
+      [-1.45, 2.55, 0.68],  // Rear Left Track Corner
+      [1.45, 2.55, 0.68]    // Rear Right Track Corner
+    ]
+
+    const cosY = Math.cos(this.hullYaw)
+    const sinY = Math.sin(this.hullYaw)
+
+    let totalPushX = 0
+    let totalPushZ = 0
+
+    // Pre-filter solid obstacles once per frame
+    const obstacleBoxes: THREE.Box3[] = []
+    for (const mesh of collidableMeshes) {
+      if (!(mesh instanceof THREE.Mesh) || !mesh.geometry) continue
+      if (this.isOwnMesh(mesh)) continue
+      if (mesh.userData.isSign) continue
+
+      const box: THREE.Box3 = mesh.userData.isDynamicCollider
+        ? new THREE.Box3().setFromObject(mesh)
+        : mesh.userData.box3 || (mesh.userData.box3 = new THREE.Box3().setFromObject(mesh))
+
+      // Ignore flat ground (<= 0.28m) and overhead arches/skybridges (>= 2.85m clearance)
+      if (box.max.y <= 0.28 || box.min.y >= 2.85) continue
+
+      // Quick broadphase around tank (~12m radius)
+      if (
+        nextPos.x + 6.0 < box.min.x ||
+        nextPos.x - 6.0 > box.max.x ||
+        nextPos.z + 6.0 < box.min.z ||
+        nextPos.z - 6.0 > box.max.z
+      ) {
+        continue
+      }
+      obstacleBoxes.push(box)
+    }
+
+    // 3 iterative MTV passes for corner stability
+    for (let pass = 0; pass < 3; pass++) {
+      for (const box of obstacleBoxes) {
+        for (let i = 0; i < samplePointsLocal.length; i++) {
+          const [lx, lz, radius] = samplePointsLocal[i]
+          // Rotate local (lx, lz) by hullYaw around Y-axis
+          const wx = nextPos.x + (lx * cosY + lz * sinY)
+          const wz = nextPos.z + (-lx * sinY + lz * cosY)
+
+          const closestX = Math.max(box.min.x, Math.min(box.max.x, wx))
+          const closestZ = Math.max(box.min.z, Math.min(box.max.z, wz))
+
+          const diffX = wx - closestX
+          const diffZ = wz - closestZ
+          const distSq = diffX * diffX + diffZ * diffZ
+
+          if (distSq < radius * radius) {
+            let pushX = 0
+            let pushZ = 0
+            if (distSq > 0.00001) {
+              const dist = Math.sqrt(distSq)
+              const overlap = radius - dist
+              pushX = (diffX / dist) * overlap
+              pushZ = (diffZ / dist) * overlap
+            } else {
+              // Sample center penetrated inside obstacle box: eject along shallowest axis
+              const dLeft = wx - box.min.x
+              const dRight = box.max.x - wx
+              const dFront = wz - box.min.z
+              const dBack = box.max.z - wz
+              const minPen = Math.min(dLeft, dRight, dFront, dBack)
+
+              if (minPen === dLeft) pushX = -(dLeft + radius)
+              else if (minPen === dRight) pushX = dRight + radius
+              else if (minPen === dFront) pushZ = -(dFront + radius)
+              else pushZ = dBack + radius
+            }
+
+            nextPos.x += pushX
+            nextPos.z += pushZ
+            totalPushX += pushX
+            totalPushZ += pushZ
+          }
+        }
+      }
+    }
+
+    // Dynamic arena perimeter clamp with hull margin
+    const boundX = Math.max(20, this.mapBounds.x - 3.2)
+    const boundZ = Math.max(20, this.mapBounds.z - 3.2)
+    nextPos.x = Math.max(-boundX, Math.min(boundX, nextPos.x))
+    nextPos.z = Math.max(-boundZ, Math.min(boundZ, nextPos.z))
+
+    // Dampen forward/reverse speed when hitting a wall head-on while preserving smooth wall sliding
+    if (totalPushX * totalPushX + totalPushZ * totalPushZ > 0.0004 && Math.abs(this.speed) > 0.1) {
+      const forwardVec = new THREE.Vector3(-Math.sin(this.hullYaw), 0, -Math.cos(this.hullYaw))
+      const moveSign = Math.sign(this.speed)
+      const travelDirX = forwardVec.x * moveSign
+      const travelDirZ = forwardVec.z * moveSign
+      const pushNorm = new THREE.Vector2(totalPushX, totalPushZ).normalize()
+      const opposeDot = -(travelDirX * pushNorm.x + travelDirZ * pushNorm.y)
+      if (opposeDot > 0.25) {
+        this.speed *= Math.max(0, 1 - opposeDot * 0.85)
+      }
+    }
   }
 
   public update(
     dt: number,
     input: { fwd: number; rgt: number; shoot: boolean; aim: boolean; dx: number; dy: number },
-    _collidableMeshes: THREE.Object3D[],
+    collidableMeshes: THREE.Object3D[],
     allTargets: THREE.Object3D[]
   ) {
     if (this.isDestroyed) return
+    this.lastCollidables = collidableMeshes
 
     // 1. Reload Timer
     if (this.reloadTimer > 0) {
       this.reloadTimer = Math.max(0, this.reloadTimer - dt)
-      useGameStore.getState().setTankCannonReady(this.reloadTimer <= 0, this.reloadTimer)
+      if (this.isOccupied) {
+        useGameStore.getState().setTankCannonReady(this.reloadTimer <= 0, this.reloadTimer)
+      }
     }
 
     // 2. Smooth Recoil Recovery
     this.recoilZ = THREE.MathUtils.lerp(this.recoilZ, 0, dt * 8)
-    this.barrelMesh.position.z = -2.5 - this.recoilZ
+    this.barrelMesh.position.z = -2.95 - this.recoilZ
 
     // 3. Driver Controls (when player is inside)
+    let didTurn = false
     if (this.isOccupied) {
       // Acceleration & Braking
       if (input.fwd > 0.1) {
@@ -619,15 +769,16 @@ export class Tank {
 
       // Steering / Turning Hull (A/D)
       if (Math.abs(input.rgt) > 0.1) {
-        // Pivot turn or turning while rolling
         const turnDir = -input.rgt
+        const prevYaw = this.hullYaw
         this.hullYaw += turnDir * this.turnSpeed * dt
+        didTurn = Math.abs(this.hullYaw - prevYaw) > 0.0001
       }
 
       // Turret & Cannon Aiming via Mouse Look
       this.turretYaw -= input.dx * 1.1
       this.cannonPitch -= input.dy * 0.9
-      this.cannonPitch = Math.max(-0.15, Math.min(0.4, this.cannonPitch)) // -8 deg to +22 deg
+      this.cannonPitch = Math.max(-0.22, Math.min(0.42, this.cannonPitch)) // -12 deg up to +24 deg depression/elevation
 
       // Apply rotations
       this.hullGroup.rotation.y = this.hullYaw
@@ -636,7 +787,7 @@ export class Tank {
 
       // Cannon Firing (Left click / shoot button)
       if (input.shoot && this.reloadTimer <= 0) {
-        this.fireCannon(allTargets)
+        this.fireCannon(allTargets, collidableMeshes)
       }
 
       // Track Wheels Animation
@@ -649,33 +800,34 @@ export class Tank {
       this.speed = THREE.MathUtils.lerp(this.speed, 0, dt * 5)
     }
 
-    // 4. Movement & Collision
-    if (Math.abs(this.speed) > 0.05) {
-      // Compute forward displacement along hull heading
+    // 4. Movement & Solid Wall/Building Collision
+    if (Math.abs(this.speed) > 0.02 || didTurn) {
       const forwardVec = new THREE.Vector3(-Math.sin(this.hullYaw), 0, -Math.cos(this.hullYaw))
       const displacement = forwardVec.multiplyScalar(this.speed * dt)
-
       const nextPos = this.position.clone().add(displacement)
 
-      // Clamp within map bounds (expanded 240m arena)
-      nextPos.x = Math.max(-114, Math.min(114, nextPos.x))
-      nextPos.z = Math.max(-114, Math.min(114, nextPos.z))
+      this.resolveHullCollisions(nextPos, collidableMeshes)
 
       this.position.copy(nextPos)
+      this.position.y = 0
       this.mesh.position.copy(this.position)
+      this.mesh.updateMatrixWorld(true)
 
       // Sound: Periodic diesel tank rumble when moving
-      if (this.isOccupied && Math.random() < 0.08) {
+      if (this.isOccupied && Math.abs(this.speed) > 0.4 && Math.random() < 0.08) {
         audioManager.playTankEngineSound()
       }
     }
   }
 
-  public fireCannon(allTargets: THREE.Object3D[]) {
+  public fireCannon(allTargets: THREE.Object3D[], collidableMeshes: THREE.Object3D[] = []) {
     if (this.reloadTimer > 0) return
 
     this.reloadTimer = this.reloadDuration
     this.recoilZ = 0.35 // Recoil kickback on 120mm barrel
+    if (this.isOccupied) {
+      useGameStore.getState().setTankCannonReady(false, this.reloadTimer)
+    }
 
     // Flash
     this.muzzleFlash.visible = true
@@ -684,7 +836,12 @@ export class Tank {
       this.muzzleFlash.visible = false
     }, 80)
 
-    // Compute exact muzzle position in World space
+    this.mesh.updateMatrixWorld(true)
+
+    // Compute cannon pivot and exact muzzle position in World space
+    const pivotWorldPos = new THREE.Vector3()
+    this.cannonGroup.getWorldPosition(pivotWorldPos)
+
     const muzzleWorldPos = new THREE.Vector3()
     this.muzzleFlash.getWorldPosition(muzzleWorldPos)
 
@@ -694,11 +851,37 @@ export class Tank {
     this.cannonGroup.getWorldQuaternion(cannonWorldQuat)
     shootDir.applyQuaternion(cannonWorldQuat).normalize()
 
-    // Fire explosive tank shell
-    this.bulletManager.fireTankShell(muzzleWorldPos, shootDir, allTargets)
+    const store = useGameStore.getState()
+    const myPlayer = store.scoreboard.find((p) => p.id === 'player-1')
+    const attackerInfo = {
+      id: 'player-1',
+      name: myPlayer?.name || 'Striker (You)',
+      team: myPlayer?.team || 'CT',
+      weaponName: 'TANK 120MM'
+    }
 
-    // Crosshair flash / ammo store trigger
-    useGameStore.getState().triggerHitmarker(false)
+    const combinedHitMeshes = [...allTargets, ...collidableMeshes]
+
+    // Anti-wall-poke check: if the 4.8m barrel tip is poking into/through a nearby wall,
+    // detonate directly on the front face of that wall instead of spawning behind it!
+    const barrelVec = new THREE.Vector3().subVectors(muzzleWorldPos, pivotWorldPos)
+    const barrelDist = barrelVec.length()
+    if (barrelDist > 0.1 && collidableMeshes.length > 0) {
+      const barrelRay = new THREE.Raycaster(pivotWorldPos, barrelVec.clone().normalize(), 0.1, barrelDist + 0.2)
+      const wallHits = barrelRay
+        .intersectObjects(collidableMeshes, true)
+        .filter((h) => !this.isOwnMesh(h.object))
+
+      if (wallHits.length > 0) {
+        audioManager.playTankCannonSound()
+        const impactPos = wallHits[0].point.clone().addScaledVector(barrelVec.normalize(), -0.15)
+        this.bulletManager.createExplosion(impactPos, 240, 8.5, combinedHitMeshes, true, attackerInfo, this.mesh)
+        return
+      }
+    }
+
+    // Fire explosive tank shell that collides with walls, buildings, ground, AND enemy targets
+    this.bulletManager.fireTankShell(muzzleWorldPos, shootDir, combinedHitMeshes, attackerInfo, this.mesh)
   }
 
   public takeDamage(rawDamage: number) {
@@ -708,8 +891,9 @@ export class Tank {
     const effectiveDamage = Math.max(3, Math.round(rawDamage * 0.25))
     this.health = Math.max(0, this.health - effectiveDamage)
 
-    useGameStore.getState().damageTank(effectiveDamage)
-    audioManager.playHitmarker(false)
+    if (this.isOccupied) {
+      useGameStore.getState().damageTank(effectiveDamage)
+    }
 
     if (this.health <= 0) {
       this.destroyTank()
@@ -721,18 +905,18 @@ export class Tank {
     this.health = 0
 
     // Detonate tank
-    this.bulletManager.createExplosion(this.position, 250, 10, [], true)
+    this.bulletManager.createExplosion(this.position, 250, 10, [], true, undefined, this.mesh)
 
     // Charred hull material
     const burntMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 })
     this.hullGroup.traverse((child) => {
-      if ((child as THREE.Mesh).isMesh) {
+      if ((child as THREE.Mesh).isMesh && child !== this.hullColliderMesh) {
         ;(child as THREE.Mesh).material = burntMat
       }
     })
 
     if (this.isOccupied && this.driver) {
-      this.ejectDriver()
+      this.ejectDriver(this.lastCollidables)
     }
   }
 
@@ -744,22 +928,76 @@ export class Tank {
     audioManager.playHatchSound()
     audioManager.playTankEngineSound()
 
+    useGameStore.setState({
+      tankHealth: this.health,
+      tankMaxHealth: this.maxHealth,
+      tankCannonReady: this.reloadTimer <= 0,
+      tankCannonCooldown: this.reloadTimer
+    })
     useGameStore.getState().enterTank()
     useGameStore.getState().triggerAmmoNotice('🛡️ ANDA MENGEMUDIKAN TANK TEMPUR! Tekan [E] untuk keluar.')
   }
 
-  public ejectDriver() {
+  private isExitSpotSafe(spot: THREE.Vector3, collidableMeshes: THREE.Object3D[]): boolean {
+    const boundX = Math.max(20, this.mapBounds.x - 1.2)
+    const boundZ = Math.max(20, this.mapBounds.z - 1.2)
+    if (Math.abs(spot.x) > boundX || Math.abs(spot.z) > boundZ) return false
+
+    const r = 0.55
+    for (const mesh of collidableMeshes) {
+      if (!(mesh instanceof THREE.Mesh) || !mesh.geometry) continue
+      if (this.isOwnMesh(mesh)) continue
+      const box: THREE.Box3 = mesh.userData.isDynamicCollider
+        ? new THREE.Box3().setFromObject(mesh)
+        : mesh.userData.box3 || (mesh.userData.box3 = new THREE.Box3().setFromObject(mesh))
+      if (box.max.y <= 0.35 || box.min.y > spot.y + 0.5) continue
+
+      if (
+        spot.x + r > box.min.x &&
+        spot.x - r < box.max.x &&
+        spot.z + r > box.min.z &&
+        spot.z - r < box.max.z &&
+        spot.y - 1.4 < box.max.y
+      ) {
+        return false
+      }
+    }
+    return true
+  }
+
+  public ejectDriver(collidableMeshes: THREE.Object3D[] = this.lastCollidables) {
     if (!this.isOccupied) return
     this.isOccupied = false
 
-    // Place driver on foot safely next to left track
+    // Test 5 candidate exit positions (Left, Right, Rear, Front, Top of Turret) so player never spawns inside a wall!
     if (this.driver) {
-      const exitOffset = new THREE.Vector3(-2.8, 0.5, 0)
-      exitOffset.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.hullYaw)
-      this.driver.position.copy(this.position).add(exitOffset)
-      this.driver.position.y = 1.5
+      const candidates = [
+        new THREE.Vector3(-2.95, 1.65, 0),
+        new THREE.Vector3(2.95, 1.65, 0),
+        new THREE.Vector3(0, 1.65, 4.3),
+        new THREE.Vector3(0, 1.65, -4.3),
+        new THREE.Vector3(0, 4.35, 0)
+      ]
+
+      let chosenPos: THREE.Vector3 | null = null
+      for (const offset of candidates) {
+        const worldCandidate = offset.clone()
+        worldCandidate.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.hullYaw)
+        worldCandidate.add(this.position)
+        if (this.isExitSpotSafe(worldCandidate, collidableMeshes)) {
+          chosenPos = worldCandidate
+          break
+        }
+      }
+
+      if (!chosenPos) {
+        chosenPos = this.position.clone().add(new THREE.Vector3(0, 4.4, 0))
+      }
+
+      this.driver.position.copy(chosenPos)
+      this.driver.velocity.set(0, 0, 0)
       this.driver.yaw = this.turretYaw
-      this.driver.pitch = 0
+      this.driver.pitch = -this.cannonPitch * 0.5
     }
 
     this.driver = null
@@ -768,17 +1006,44 @@ export class Tank {
     useGameStore.getState().triggerAmmoNotice('🚶 KELUAR DARI TANK TEMPUR.')
   }
 
-  public getCameraPosition(): { pos: THREE.Vector3; lookAt: THREE.Vector3 } {
-    // 3rd Person Tactical Tank Chase Camera (positioned comfortably behind & above turret)
-    const camOffset = new THREE.Vector3(0, 3.8, 8.2)
+  public getCameraPosition(collidableMeshes: THREE.Object3D[] = this.lastCollidables): {
+    pos: THREE.Vector3
+    lookAt: THREE.Vector3
+  } {
+    // 3rd Person Tactical Tank Chase Camera with Spring-Arm Wall Occlusion & Pitch Tracking
+    const pivot = this.position.clone().add(new THREE.Vector3(0, 2.55, 0))
+
+    const camOffset = new THREE.Vector3(0, 2.85 + this.cannonPitch * 2.2, 8.2)
     camOffset.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.turretYaw)
+    let camPos = pivot.clone().add(camOffset)
 
-    const camPos = this.position.clone().add(new THREE.Vector3(0, 1.8, 0)).add(camOffset)
+    // Spring-arm raycast to pull camera in front of walls behind the tank
+    if (collidableMeshes.length > 0) {
+      const toCam = new THREE.Vector3().subVectors(camPos, pivot)
+      const fullDist = toCam.length()
+      const ray = new THREE.Raycaster(pivot, toCam.clone().normalize(), 0.3, fullDist)
+      const hits = ray
+        .intersectObjects(collidableMeshes, true)
+        .filter((h) => !this.isOwnMesh(h.object) && !h.object.userData?.isSign)
 
-    // Look at point 22m ahead in direction of turret/cannon aim
-    const aimDir = new THREE.Vector3(0, 0, -1)
-    aimDir.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.turretYaw)
-    const lookAtPos = this.position.clone().add(new THREE.Vector3(0, 2.0, 0)).add(aimDir.multiplyScalar(22))
+      if (hits.length > 0) {
+        const safeDist = Math.max(2.1, hits[0].distance - 0.5)
+        camPos = pivot.clone().addScaledVector(toCam.normalize(), safeDist)
+      }
+    }
+
+    // Look at point 26m ahead following both turretYaw AND cannonPitch
+    const cosPitch = Math.cos(this.cannonPitch)
+    const aimDir = new THREE.Vector3(
+      -Math.sin(this.turretYaw) * cosPitch,
+      -Math.sin(this.cannonPitch),
+      -Math.cos(this.turretYaw) * cosPitch
+    ).normalize()
+
+    const lookAtPos = this.position
+      .clone()
+      .add(new THREE.Vector3(0, 2.15, 0))
+      .addScaledVector(aimDir, 26)
 
     return { pos: camPos, lookAt: lookAtPos }
   }

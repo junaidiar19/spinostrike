@@ -248,32 +248,36 @@ export class Warehouse {
     // ==========================================================
     // 6. MULTI-STORY WAREHOUSE INDUSTRIAL BUILDINGS & OFFICES
     // ==========================================================
-    // Building 1: Administrative 2-Story Logistics Office (West Flank: x = -72, z = -10)
+    // Building 1: Administrative 2-Story Logistics Office (West Flank: x = -72, z = -10, roof y = 8.0, east edge x = -63)
     this.createWall(-72, 4.0, -10, 18, 8, 24, physics)
     this.createWall(-72, 8.6, 2.5, 18, 1.2, 0.5, physics)
     this.createWall(-72, 8.6, -22.5, 18, 1.2, 0.5, physics)
     this.createWall(-81.5, 8.6, -10, 0.5, 1.2, 24, physics)
-    this.createRamp(-60, 4.0, -10, 4, 0.3, 16, 0.28, physics)
+    this.createRamp(-61, 4.0, -10, 4, 0.35, 19.5, 0.43, physics)
+    this.createCatwalk(-62, 7.85, -18.8, 4.5, 0.35, 3.2, physics)
     this.createSign(-72, 5.0, 2.8, 8, 2.0, 0, 'KANTOR ADMINISTRASI LOGISTIK', 'LANTAI 2 - PUSAT KONTROL CCTV', { theme: 'industrial', code: 'HQ-LOG-01' })
 
-    // Building 2: Hazmat & Chemical Containment Lab (East Flank: x = 72, z = -10)
+    // Building 2: Hazmat & Chemical Containment Lab (East Flank: x = 72, z = -10, roof y = 8.0, west edge x = 63)
     this.createWall(72, 4.0, -10, 18, 8, 24, physics)
     this.createWall(72, 8.6, 2.5, 18, 1.2, 0.5, physics)
     this.createWall(72, 8.6, -22.5, 18, 1.2, 0.5, physics)
     this.createWall(81.5, 8.6, -10, 0.5, 1.2, 24, physics)
-    this.createRamp(60, 4.0, -10, 4, 0.3, 16, 0.28, physics)
+    this.createRamp(61, 4.0, -10, 4, 0.35, 19.5, 0.43, physics)
+    this.createCatwalk(62, 7.85, -18.8, 4.5, 0.35, 3.2, physics)
     this.createSign(72, 5.0, 2.8, 8, 2.0, 0, 'LABORATORIUM & DEPO KIMIA B3', 'RUANG DEKONTAMINASI RADIASI', { theme: 'danger', code: 'HAZMAT-LAB' })
 
-    // Building 3: Heavy Maintenance Garage & Forklift Bay (SW: x = -50, z = 60)
+    // Building 3: Heavy Maintenance Garage & Forklift Bay (SW: x = -50, z = 60, roof y = 7.0, east edge x = -39)
     this.createWall(-50, 3.5, 60, 22, 7, 18, physics)
     this.createWall(-50, 7.6, 50.5, 22, 1.2, 0.5, physics)
-    this.createRamp(-36, 3.5, 60, 4, 0.3, 14, 0.28, physics)
+    this.createRamp(-37, 3.5, 60, 4, 0.35, 17.5, 0.42, physics)
+    this.createCatwalk(-38, 6.85, 52.2, 4.5, 0.35, 3.2, physics)
     this.createSign(-50, 4.5, 50.8, 8, 2.0, 0, 'BENGKEL PEMELIHARAAN ALAT BERAT', 'PERBAIKAN TANK TEMPUR & FORKLIFT', { theme: 'industrial' })
 
-    // Building 4: Cold Chain Cargo Vault (SE: x = 50, z = 60)
+    // Building 4: Cold Chain Cargo Vault (SE: x = 50, z = 60, roof y = 7.0, west edge x = 39)
     this.createWall(50, 3.5, 60, 22, 7, 18, physics)
     this.createWall(50, 7.6, 50.5, 22, 1.2, 0.5, physics)
-    this.createRamp(36, 3.5, 60, 4, 0.3, 14, 0.28, physics)
+    this.createRamp(37, 3.5, 60, 4, 0.35, 17.5, 0.42, physics)
+    this.createCatwalk(38, 6.85, 52.2, 4.5, 0.35, 3.2, physics)
     this.createSign(50, 4.5, 50.8, 8, 2.0, 0, 'GUDANG PENDINGIN BEKU (COLD VAULT)', 'SUHU KONSTAN -20°C', { theme: 'info', code: 'COLD-01' })
 
     // Building 5: Server & Security Hub (NW: x = -72, z = -68)
@@ -312,6 +316,7 @@ export class Warehouse {
     mesh.position.set(x, y, z)
     mesh.rotation.y = rotY
     mesh.castShadow = true
+    mesh.userData.isSign = true
     this.group.add(mesh)
     this.collidableMeshes.push(mesh)
   }
@@ -330,6 +335,9 @@ export class Warehouse {
     mesh.position.set(x, y, z)
     mesh.castShadow = true
     mesh.receiveShadow = true
+    if (Math.abs(x) >= 93 || Math.abs(z) >= 113) {
+      mesh.userData.isPerimeterWall = true
+    }
     this.group.add(mesh)
     this.collidableMeshes.push(mesh)
     physics.createBox(x, y, z, w / 2, h / 2, d / 2, true)
@@ -388,6 +396,7 @@ export class Warehouse {
     mesh.position.set(x, y, z)
     mesh.rotation.x = rotX
     mesh.castShadow = true
+    mesh.userData.isRamp = true
     this.group.add(mesh)
     this.collidableMeshes.push(mesh)
     physics.createBox(x, y, z, w / 2, h / 2, d / 2, true)

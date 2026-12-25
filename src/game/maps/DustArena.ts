@@ -143,22 +143,22 @@ export class DustArena {
     this.collidableMeshes.push(aPlat)
     physics.createBox(68, 0.8, -50, 24, 0.8, 24, true)
 
-    // Ramp from Mid to A-Site
-    this.createRamp(40, 0.6, -30, 10, 0.4, 18, 0.22, physics)
-    // Ramp from A-Long to A-Site
-    this.createRamp(68, 0.6, -20, 10, 0.4, 16, -0.25, physics)
+    // Ramp from Mid to A-Site (top y = 1.6, south z = -26 -> north-high rotX > 0 or east-high)
+    this.createRamp(40, 0.8, -32, 10, 0.4, 18, 0.10, physics)
+    // Ramp from A-Long to A-Site (A-Site south edge at z = -26; ramp z = -18, north end z = -26 high -> rotX = +0.11)
+    this.createRamp(68, 0.8, -18, 10, 0.4, 16, 0.11, physics)
 
     // A-Long Defensive Colonnade Pillars & Blast Walls along X = 88
     for (let pz = 60; pz >= -20; pz -= 18) {
       this.createWall(88, 3.5, pz, 3, 7, 6, physics)
     }
-    // High Corner Sniper Watchtower at A (Height 7m)
+    // High Corner Sniper Watchtower at A (Height 7m, x = 90..102, z = -78..-66)
     this.createWall(96, 3.5, -72, 12, 7, 12, physics)
-    // Sniper Tower Parapet Railing
-    this.createWall(96, 7.6, -65.5, 12, 1.2, 0.6, physics)
-    this.createWall(89.5, 7.6, -72, 0.6, 1.2, 12, physics)
-    // Ramp to Sniper Tower
-    this.createRamp(96, 3.5, -56, 5, 0.4, 14, -0.35, physics)
+    // Sniper Tower Parapet Railing (open on south z = -66 for ramp entry)
+    this.createWall(96, 7.6, -77.7, 12, 1.2, 0.6, physics)
+    this.createWall(89.7, 7.6, -72, 0.6, 1.2, 12, physics)
+    // Ramp from A-Site platform (y = 1.6) up to Sniper Tower roof (y = 7.0) at north z = -66
+    this.createRamp(96, 4.3, -58, 5, 0.4, 16.5, 0.34, physics)
 
     // Metal Containers & Supply Crates flush on A Platform
     this.createMetalContainer(64, 3.1, -48, 4, 3, 10, physics)
@@ -289,32 +289,36 @@ export class DustArena {
     // ==========================================================
     // 9. DENSE URBAN BUILDINGS & RESIDENTIAL BAZAAR DISTRICTS
     // ==========================================================
-    // Building 1: 2-Story Sandstone Shophouse Complex (SW Quarter: x = -48, z = 52)
+    // Building 1: 2-Story Sandstone Shophouse Complex (SW Quarter: x = -48, z = 52, roof y = 8.0, east edge x = -39)
     this.createWall(-48, 4.0, 52, 18, 8, 20, physics)
     this.createWall(-48, 8.6, 42.5, 18, 1.2, 0.5, physics)
     this.createWall(-48, 8.6, 61.5, 18, 1.2, 0.5, physics)
     this.createWall(-56.5, 8.6, 52, 0.5, 1.2, 18, physics)
-    this.createRamp(-36, 4.0, 52, 4, 0.3, 16, 0.28, physics)
+    this.createRamp(-37, 4.0, 52, 4, 0.35, 19.5, 0.43, physics)
+    this.createWall(-38, 7.85, 43.2, 4.5, 0.35, 3.2, physics) // Top landing bridge onto roof
     this.createCrate(-48, 9.2, 52, 3, 1.5, 3, physics)
     this.createSign(-48, 5.0, 41.8, 8, 2.0, 0, 'KOMPLEKS PERTOKOAN GURUN', 'LANTAI 2 - BALKONI PENGAWASAN', { theme: 'vintage' })
 
-    // Building 2: Fortified Citadel Garrison (SE Quarter: x = 50, z = 62)
+    // Building 2: Fortified Citadel Garrison (SE Quarter: x = 50, z = 62, roof y = 8.0, west edge x = 39)
     this.createWall(50, 4.0, 62, 22, 8, 18, physics)
     this.createWall(50, 8.6, 53.5, 22, 1.2, 0.5, physics)
     this.createWall(60.5, 8.6, 62, 0.5, 1.2, 18, physics)
-    this.createRamp(36, 4.0, 62, 4, 0.3, 16, 0.28, physics)
+    this.createRamp(37, 4.0, 62, 4, 0.35, 19.5, 0.43, physics)
+    this.createWall(38, 7.85, 53.5, 4.5, 0.35, 3.2, physics) // Top landing bridge onto roof
     this.createSign(50, 5.0, 52.8, 8, 2.0, 0, 'BENTENG GARRISON SELATAN', 'POS PERTAHANAN KAVALERI & TANK', { theme: 'military', code: 'GARRISON-02' })
 
-    // Building 3: North Desert Caravanserai (NW Quarter: x = -48, z = -48)
+    // Building 3: North Desert Caravanserai (NW Quarter: x = -48, z = -48, roof y = 7.0, east edge x = -38)
     this.createWall(-48, 3.5, -48, 20, 7, 18, physics)
     this.createWall(-48, 7.6, -39.5, 20, 1.2, 0.5, physics)
-    this.createRamp(-35, 3.5, -48, 4, 0.3, 14, -0.28, physics)
+    this.createRamp(-36, 3.5, -48, 4, 0.35, 17.5, -0.42, physics)
+    this.createWall(-37, 6.85, -40.2, 4.5, 0.35, 3.2, physics) // Top landing bridge onto roof
     this.createSign(-48, 4.5, -38.8, 8, 2.0, Math.PI, 'KARAVANSERAI KOTA KUNO', 'DEPO LOGISTIK JALUR SUTRA', { theme: 'vintage' })
 
-    // Building 4: A-Long Flank Shophouse & Gatehouse (NE Quarter: x = 86, z = 36)
+    // Building 4: A-Long Flank Shophouse & Gatehouse (NE Quarter: x = 86, z = 36, roof y = 8.0, west edge x = 79)
     this.createWall(86, 4.0, 36, 14, 8, 16, physics)
     this.createWall(86, 8.6, 28.5, 14, 1.2, 0.5, physics)
-    this.createRamp(76, 4.0, 36, 4, 0.3, 16, 0.28, physics)
+    this.createRamp(77, 4.0, 36, 4, 0.35, 19.5, 0.43, physics)
+    this.createWall(78, 7.85, 27.5, 4.5, 0.35, 3.2, physics) // Top landing bridge onto roof
     this.createSign(86, 5.0, 27.8, 7, 1.8, 0, 'GERBANG TIMUR A-LONG', 'POS PEMERIKSAAN KENDARAAN BERAT', { theme: 'military' })
 
     // Building 5: South Logistics Storage Depot (SW Base: x = -38, z = 96)
@@ -380,6 +384,7 @@ export class DustArena {
     mesh.position.set(x, y, z)
     mesh.rotation.y = rotY
     mesh.castShadow = true
+    mesh.userData.isSign = true
     this.group.add(mesh)
     this.collidableMeshes.push(mesh)
   }
@@ -398,6 +403,9 @@ export class DustArena {
     mesh.position.set(x, y, z)
     mesh.castShadow = true
     mesh.receiveShadow = true
+    if (Math.abs(x) >= 118 || Math.abs(z) >= 118) {
+      mesh.userData.isPerimeterWall = true
+    }
     this.group.add(mesh)
     this.collidableMeshes.push(mesh)
     physics.createBox(x, y, z, w / 2, h / 2, d / 2, true)
@@ -477,6 +485,7 @@ export class DustArena {
     mesh.rotation.x = rotX
     mesh.castShadow = true
     mesh.receiveShadow = true
+    mesh.userData.isRamp = true
     this.group.add(mesh)
     this.collidableMeshes.push(mesh)
     physics.createBox(x, y, z, w / 2, h / 2, d / 2, true)
