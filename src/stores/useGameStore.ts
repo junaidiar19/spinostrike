@@ -220,7 +220,16 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     { id: 'bot-9', name: 'Bot Cobra', team: 'T', kills: 0, deaths: 0, score: 0, ping: 24, isBot: true },
     { id: 'bot-10', name: 'Bot Hunter', team: 'T', kills: 0, deaths: 0, score: 0, ping: 27, isBot: true },
     { id: 'bot-11', name: 'Bot Reaper', team: 'T', kills: 0, deaths: 0, score: 0, ping: 35, isBot: true },
-    { id: 'bot-12', name: 'Bot Wolf', team: 'T', kills: 0, deaths: 0, score: 0, ping: 21, isBot: true }
+    { id: 'bot-12', name: 'Bot Wolf', team: 'T', kills: 0, deaths: 0, score: 0, ping: 21, isBot: true },
+    { id: 'bot-13', name: 'Bot Mamba', team: 'T', kills: 0, deaths: 0, score: 0, ping: 23, isBot: true },
+    { id: 'bot-14', name: 'Bot Specter', team: 'T', kills: 0, deaths: 0, score: 0, ping: 29, isBot: true },
+    { id: 'bot-15', name: 'Bot Raven', team: 'T', kills: 0, deaths: 0, score: 0, ping: 26, isBot: true },
+    { id: 'bot-16', name: 'Bot Blaze', team: 'T', kills: 0, deaths: 0, score: 0, ping: 31, isBot: true },
+    { id: 'bot-17', name: 'Bot Fang', team: 'T', kills: 0, deaths: 0, score: 0, ping: 20, isBot: true },
+    { id: 'bot-18', name: 'Bot Havoc', team: 'T', kills: 0, deaths: 0, score: 0, ping: 33, isBot: true },
+    { id: 'bot-19', name: 'Bot Ronin', team: 'T', kills: 0, deaths: 0, score: 0, ping: 24, isBot: true },
+    { id: 'bot-20', name: 'Bot Talon', team: 'T', kills: 0, deaths: 0, score: 0, ping: 27, isBot: true },
+    { id: 'bot-21', name: 'Bot Phantom', team: 'T', kills: 0, deaths: 0, score: 0, ping: 22, isBot: true }
   ],
   isMobile: false,
   isScoreboardOpen: false,

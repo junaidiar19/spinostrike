@@ -262,6 +262,12 @@ export class CargoHarbor {
     this.createWall(-58, 6.85, -37.2, 4.5, 0.35, 3.2, physics)
     this.createSign(-70, 4.5, -34.8, 8, 2.0, Math.PI, 'GUDANG BERIKAT KARGO INTERNASIONAL', 'PENYIMPANAN LOGISTIK PELABUHAN', { theme: 'industrial' })
 
+    // ==========================================================
+    // SECRET CONTAINER BUNKER (hollow, with sniper gun-slits)
+    // Hidden entrance behind a decoy container stack; wide enough for the bodyguard squad.
+    // ==========================================================
+    this.createSecretContainerRoom(30, 50, physics)
+
     // Building 3: Marine Freight Workshop & Spares Depot (SE: x = 70, z = 55, roof y = 8.0, west edge x = 59)
     this.createWall(70, 4.0, 55, 22, 8, 20, physics)
     this.createWall(70, 8.6, 44.5, 22, 1.2, 0.5, physics)
@@ -286,6 +292,82 @@ export class CargoHarbor {
     // Building 6: Fuel Bunkering & Maritime Oil Station (NE Base: x = 35, z = -85)
     this.createWall(35, 3.0, -85, 14, 6, 14, physics)
     this.createSign(35, 4.0, -77.8, 7, 1.8, Math.PI, 'STASIUN PENGISIAN BAHAN BAKAR KAPAL', 'BAHAYA MUATAN MUDAH TERBAKAR', { theme: 'danger' })
+  }
+
+  /**
+   * Hollow "secret" container room. Outer footprint 8.8m x 16m, height 3m.
+   * - Long walls & rear wall have horizontal gun slits (y 1.1m-1.9m) usable standing or crouched.
+   * - The only door is on the north end, hidden behind a decoy container; reachable via the east gap.
+   */
+  private createSecretContainerRoom(cx: number, cz: number, physics: PhysicsWorld) {
+    const W = 8.8
+    const L = 16
+    const H = 3
+    const T = 0.3
+    const slitY0 = 1.1
+    const slitY1 = 1.9
+    const slitW = 0.7
+    const mat = this.orangeContainerMat
+
+    const piece = (x: number, y0: number, y1: number, z: number, w: number, d: number) => {
+      if (y1 - y0 < 0.01 || w < 0.01 || d < 0.01) return
+      this.createContainer(x, (y0 + y1) / 2, z, w, y1 - y0, d, mat, physics)
+    }
+
+    // Wall running along Z at fixed x. openings: [centerZ, width, y0, y1]
+    const wallAlongZ = (x: number, openings: [number, number, number, number][]) => {
+      const zMin = cz - L / 2
+      const zMax = cz + L / 2
+      let cursor = zMin
+      for (const [c, w, y0, y1] of [...openings].sort((a, b) => a[0] - b[0])) {
+        const a = c - w / 2
+        const b = c + w / 2
+        piece(x, 0, H, (cursor + a) / 2, T, a - cursor)
+        piece(x, 0, y0, c, T, w)
+        piece(x, y1, H, c, T, w)
+        cursor = b
+      }
+      piece(x, 0, H, (cursor + zMax) / 2, T, zMax - cursor)
+    }
+
+    // Wall running along X at fixed z. openings: [centerX, width, y0, y1]
+    const wallAlongX = (z: number, openings: [number, number, number, number][]) => {
+      const xMin = cx - (W - 2 * T) / 2
+      const xMax = cx + (W - 2 * T) / 2
+      let cursor = xMin
+      for (const [c, w, y0, y1] of [...openings].sort((a, b) => a[0] - b[0])) {
+        const a = c - w / 2
+        const b = c + w / 2
+        piece((cursor + a) / 2, 0, H, z, a - cursor, T)
+        piece(c, 0, y0, z, w, T)
+        piece(c, y1, H, z, w, T)
+        cursor = b
+      }
+      piece((cursor + xMax) / 2, 0, H, z, xMax - cursor, T)
+    }
+
+    const slitsZ: [number, number, number, number][] = [-5.5, -2, 1.5, 5].map(
+      (o) => [cz + o, slitW, slitY0, slitY1] as [number, number, number, number]
+    )
+
+    // Roof
+    piece(cx, H - T, H, cz, W, L)
+    // Long walls (west & east) with gun slits
+    wallAlongZ(cx - (W - T) / 2, slitsZ)
+    wallAlongZ(cx + (W - T) / 2, slitsZ)
+    // Rear (south) wall with two slits
+    wallAlongX(cz + (L - T) / 2, [
+      [cx - 2, slitW, slitY0, slitY1],
+      [cx + 2, slitW, slitY0, slitY1]
+    ])
+    // Front (north) wall with a 2m wide x 2.4m tall hidden door
+    wallAlongX(cz - (L - T) / 2, [[cx, 2.0, 0, 2.4]])
+
+    // Decoy container hiding the door (leaves a 1.75m corridor, entered from the east side)
+    this.createContainer(cx - 3, 1.5, cz - L / 2 - 3.0, 10, 3, 2.5, this.greenContainerMat, physics)
+
+    // Interior plaque
+    this.createSign(cx, 2.45, cz + L / 2 - T - 0.05, 6, 0.8, Math.PI, 'RUANG RAHASIA KONTAINER', 'POS PENGINTAIAN - LUBANG BIDIK', { theme: 'military' })
   }
 
   private createContainer(

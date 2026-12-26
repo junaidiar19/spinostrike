@@ -34,7 +34,16 @@ export class BotManager {
       { id: 'bot-9', name: 'Bot Cobra', team: 'T', spawn: tSpawn.clone().add(new THREE.Vector3(-7, 0, -7)) },
       { id: 'bot-10', name: 'Bot Hunter', team: 'T', spawn: tSpawn.clone().add(new THREE.Vector3(7, 0, -7)) },
       { id: 'bot-11', name: 'Bot Reaper', team: 'T', spawn: tSpawn.clone().add(new THREE.Vector3(-3, 0, 8)) },
-      { id: 'bot-12', name: 'Bot Wolf', team: 'T', spawn: tSpawn.clone().add(new THREE.Vector3(3, 0, 8)) }
+      { id: 'bot-12', name: 'Bot Wolf', team: 'T', spawn: tSpawn.clone().add(new THREE.Vector3(3, 0, 8)) },
+      { id: 'bot-13', name: 'Bot Mamba', team: 'T', spawn: tSpawn.clone().add(new THREE.Vector3(-14, 0, -3)) },
+      { id: 'bot-14', name: 'Bot Specter', team: 'T', spawn: tSpawn.clone().add(new THREE.Vector3(14, 0, -3)) },
+      { id: 'bot-15', name: 'Bot Raven', team: 'T', spawn: tSpawn.clone().add(new THREE.Vector3(-12, 0, 6)) },
+      { id: 'bot-16', name: 'Bot Blaze', team: 'T', spawn: tSpawn.clone().add(new THREE.Vector3(12, 0, 6)) },
+      { id: 'bot-17', name: 'Bot Fang', team: 'T', spawn: tSpawn.clone().add(new THREE.Vector3(0, 0, -8)) },
+      { id: 'bot-18', name: 'Bot Havoc', team: 'T', spawn: tSpawn.clone().add(new THREE.Vector3(-6, 0, 12)) },
+      { id: 'bot-19', name: 'Bot Ronin', team: 'T', spawn: tSpawn.clone().add(new THREE.Vector3(6, 0, 12)) },
+      { id: 'bot-20', name: 'Bot Talon', team: 'T', spawn: tSpawn.clone().add(new THREE.Vector3(-15, 0, 9)) },
+      { id: 'bot-21', name: 'Bot Phantom', team: 'T', spawn: tSpawn.clone().add(new THREE.Vector3(15, 0, 9)) }
     ]
 
     botProfiles.forEach((profile) => {
