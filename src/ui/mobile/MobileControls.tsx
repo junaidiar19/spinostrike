@@ -400,18 +400,6 @@ export const MobileControls: React.FC = () => {
         </div>
       )}
 
-      {/* Floating Tank Board Button when near an unoccupied tank */}
-      {isNearTank && !isDrivingTank && (
-        <button
-          type="button"
-          className="mobile-tank-board-btn"
-          onTouchStart={() => gameEngine.inputManager.triggerTankInteract()}
-        >
-          <Shield size={20} />
-          <span>NAIK TANK</span>
-        </button>
-      )}
-
       {/* Right Side Tactical Action Cluster */}
       <div className="mobile-action-cluster">
         {isDrivingTank ? (

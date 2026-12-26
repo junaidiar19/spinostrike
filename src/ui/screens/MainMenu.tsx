@@ -119,8 +119,18 @@ export const MainMenu: React.FC<Props> = ({
     }
     gameEngine.startMatch()
     setGameStatus('PLAYING')
-    // On desktop, request pointer lock
-    gameEngine.inputManager.requestPointerLock()
+    if (useGameStore.getState().isMobile) {
+      try {
+        document.documentElement.requestFullscreen?.().then(() => {
+          const o = screen.orientation as ScreenOrientation & { lock?: (v: string) => Promise<void> }
+          o?.lock?.('landscape').catch(() => {})
+        }).catch(() => {})
+      } catch {
+        // ignore
+      }
+    } else {
+      gameEngine.inputManager.requestPointerLock()
+    }
   }
 
   return (

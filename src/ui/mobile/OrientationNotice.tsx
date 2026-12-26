@@ -1,21 +1,30 @@
 import React, { useEffect, useState } from 'react'
-import { Smartphone, Maximize, X } from 'lucide-react'
+import { Smartphone, Maximize } from 'lucide-react'
 import { useGameStore } from '../../stores/useGameStore'
 
 export const OrientationNotice: React.FC = () => {
   const isMobile = useGameStore((state) => state.isMobile)
   const [isPortrait, setIsPortrait] = useState(false)
-  const [isDismissed, setIsDismissed] = useState(false)
 
   useEffect(() => {
     const checkOrientation = () => {
       if (typeof window !== 'undefined') {
-        const portrait = window.innerHeight > window.innerWidth
-        setIsPortrait(portrait)
+        setIsPortrait(window.innerHeight > window.innerWidth)
+      }
+    }
+
+    const tryLockLandscape = () => {
+      try {
+        const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }
+        orientation?.lock?.('landscape').catch(() => {})
+      } catch {
+        // iOS Safari & non-fullscreen browsers ignore orientation.lock
       }
     }
 
     checkOrientation()
+    if (isMobile) tryLockLandscape()
+
     window.addEventListener('resize', checkOrientation)
     window.addEventListener('orientationchange', checkOrientation)
 
@@ -23,61 +32,44 @@ export const OrientationNotice: React.FC = () => {
       window.removeEventListener('resize', checkOrientation)
       window.removeEventListener('orientationchange', checkOrientation)
     }
-  }, [])
+  }, [isMobile])
 
-  const handleToggleFullscreen = () => {
+  const handleForceLandscapeFullscreen = async () => {
     try {
       if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen().catch(() => {})
-      } else {
-        document.exitFullscreen().catch(() => {})
+        await document.documentElement.requestFullscreen()
       }
+      const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }
+      await orientation?.lock?.('landscape')
     } catch {
-      // ignore
+      // ignore if browser requires manual rotation
     }
   }
 
-  // Only show if mobile, in portrait mode, and not dismissed
-  if (!isMobile || !isPortrait || isDismissed) {
+  // Force horizontal mode on mobile: always block portrait until rotated (no dismiss button)
+  if (!isMobile || !isPortrait) {
     return null
   }
 
   return (
     <div className="orientation-notice-backdrop">
       <div className="orientation-notice-card">
-        <button
-          type="button"
-          className="orientation-dismiss-btn"
-          onClick={() => setIsDismissed(true)}
-          title="Tutup pemberitahuan"
-        >
-          <X size={18} />
-        </button>
-
         <div className="orientation-icon-wrapper">
           <Smartphone size={44} className="orientation-phone-icon" />
         </div>
 
-        <h3 className="orientation-title">PUTAR LAYAR KE HORIZONTAL</h3>
+        <h3 className="orientation-title">MODE HORIZONTAL WAJIB</h3>
         <p className="orientation-desc">
-          SpinoStrike dirancang optimal dalam posisi <strong>Landscape (Mendatar)</strong> untuk
-          kontrol joystick &amp; visual tembak 3D yang leluasa.
+          Putar HP ke posisi <strong>Landscape (Mendatar)</strong> untuk bermain.
         </p>
 
         <div className="orientation-btn-row">
           <button
             type="button"
             className="btn-orientation-fullscreen"
-            onClick={handleToggleFullscreen}
+            onClick={handleForceLandscapeFullscreen}
           >
-            <Maximize size={16} /> LAYAR PENUH (FULLSCREEN)
-          </button>
-          <button
-            type="button"
-            className="btn-orientation-dismiss"
-            onClick={() => setIsDismissed(true)}
-          >
-            Lanjutkan Tetap Tegak
+            <Maximize size={16} /> KUNCI LAYAR PENUH HORIZONTAL
           </button>
         </div>
       </div>

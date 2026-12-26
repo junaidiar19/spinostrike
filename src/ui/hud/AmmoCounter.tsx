@@ -71,7 +71,8 @@ export const AmmoCounter: React.FC = () => {
             )}
 
             {/* Quick Interactive Tactical Buttons for Desktop/Laptop/Tablet */}
-            <div className="ammo-actions-row">
+            {!isMobile && (
+              <div className="ammo-actions-row">
               <button
                 type="button"
                 className={`btn-hud-ammo btn-hud-reload ${weaponState.clip < activeConfig.clipSize && weaponState.reserve > 0 ? 'pulse-prompt' : ''}`}
@@ -93,6 +94,7 @@ export const AmmoCounter: React.FC = () => {
                 <span>REFILL [T]</span>
               </button>
             </div>
+            )}
           </>
         )}
       </div>

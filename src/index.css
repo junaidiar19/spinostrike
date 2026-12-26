@@ -1778,7 +1778,7 @@ body,
   height: 100%;
   z-index: 50;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
   background: radial-gradient(circle at center, rgba(15, 23, 42, 0.82) 0%, rgba(9, 13, 22, 0.96) 100%);
   overflow-y: auto;
@@ -1800,6 +1800,7 @@ body,
 .menu-container {
   position: relative;
   z-index: 2;
+  margin: auto;
   max-width: 680px;
   width: 100%;
   display: flex;
@@ -2945,8 +2946,8 @@ body,
 /* Mobile Horizontal / Landscape Orientation Optimization (Screen height <= 520px) */
 @media (max-height: 520px), (orientation: landscape) and (max-height: 560px) {
   .main-menu-overlay {
-    padding: calc(6px + var(--safe-top)) calc(12px + var(--safe-right)) calc(6px + var(--safe-bottom)) calc(12px + var(--safe-left));
-    align-items: center;
+    padding: calc(10px + var(--safe-top)) calc(12px + var(--safe-right)) calc(10px + var(--safe-bottom)) calc(12px + var(--safe-left));
+    align-items: flex-start;
     overflow-y: auto;
   }
 
@@ -3168,25 +3169,49 @@ body,
 
   /* In-Game HUD in Landscape Mobile */
   .hud-bottom-left {
-    bottom: calc(8px + var(--safe-bottom));
-    left: calc(10px + var(--safe-left));
-    padding: 5px 8px;
-    gap: 8px;
-    border-radius: 10px;
+    bottom: calc(6px + var(--safe-bottom));
+    left: calc(8px + var(--safe-left));
+    padding: 4px 7px;
+    gap: 6px;
+    border-radius: 8px;
   }
 
   .status-icon-box {
-    width: 26px;
-    height: 26px;
-    border-radius: 6px;
+    width: 22px;
+    height: 22px;
+    border-radius: 5px;
   }
 
   .status-info {
-    width: 60px;
+    width: 42px;
+  }
+
+  .status-label {
+    font-size: 8px;
   }
 
   .status-value {
-    font-size: 15px;
+    font-size: 13px;
+  }
+
+  .killfeed-container {
+    top: calc(6px + var(--safe-top));
+    right: calc(8px + var(--safe-right));
+    gap: 3px;
+    max-height: 86px;
+    overflow: hidden;
+  }
+
+  .killfeed-entry {
+    padding: 2px 7px;
+    font-size: 10px;
+    border-radius: 6px;
+  }
+
+  .tank-prompt-overlay {
+    bottom: calc(44px + var(--safe-bottom));
+    transform: translateX(-50%) scale(0.8);
+    transform-origin: bottom center;
   }
 
   .status-bar-bg {
@@ -3195,12 +3220,12 @@ body,
 
   /* Position Ammo above the fire/aim cluster so thumbs never block it */
   .hud-bottom-right {
-    bottom: calc(128px + var(--safe-bottom));
-    right: calc(14px + var(--safe-right));
+    bottom: calc(114px + var(--safe-bottom));
+    right: calc(10px + var(--safe-right));
     min-width: auto;
-    padding: 5px 10px;
+    padding: 4px 8px;
     border-radius: 8px;
-    background: rgba(15, 23, 42, 0.8);
+    background: rgba(15, 23, 42, 0.82);
   }
 
   .ammo-clip {
@@ -3275,9 +3300,10 @@ body,
   }
 
   .mobile-slot-bar {
-    bottom: calc(8px + var(--safe-bottom));
+    bottom: calc(6px + var(--safe-bottom));
     top: auto;
-    gap: 5px;
+    left: 48%;
+    gap: 3px;
   }
 
   .mobile-left-fire-btn {
@@ -3288,9 +3314,10 @@ body,
   }
 
   .slot-touch-btn {
-    min-width: 40px;
-    height: 34px;
-    padding: 2px 5px;
+    min-width: 34px;
+    height: 28px;
+    padding: 2px 4px;
+    font-size: 9px;
   }
 
   /* Elimination Card in Landscape */
