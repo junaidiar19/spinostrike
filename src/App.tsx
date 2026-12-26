@@ -27,6 +27,7 @@ import { PauseModal } from './ui/screens/PauseModal'
 import { MatchEndModal } from './ui/screens/MatchEndModal'
 import { RoomLobbyModal } from './ui/screens/RoomLobbyModal'
 import { AuthModal } from './ui/screens/AuthModal'
+import { PwaManager } from './ui/components/PwaManager'
 import './index.css'
 
 export const App: React.FC = () => {
@@ -163,6 +164,9 @@ export const App: React.FC = () => {
 
       {/* SUPABASE AUTH & ACCOUNT MODAL */}
       <AuthModal />
+
+      {/* PWA OFFLINE & UPDATE NOTIFICATIONS */}
+      <PwaManager />
 
       {/* MOBILE PORTRAIT ORIENTATION NOTICE */}
       <OrientationNotice />
