@@ -4,6 +4,7 @@ import { Warehouse } from './Warehouse'
 import { ArcticOutpost } from './ArcticOutpost'
 import { ItalianVilla } from './ItalianVilla'
 import { CargoHarbor } from './CargoHarbor'
+import { buildSecretBunkers, type BunkerSpot } from './SecretBunker'
 import type { PhysicsWorld } from '../core/Physics'
 import type { MapId, MapMetadata } from '../../types/game.types'
 
@@ -70,6 +71,7 @@ export class MapManager {
   public tSpawn = new THREE.Vector3(0, 1.5, -96)
   public botWaypoints: THREE.Vector3[] = []
   public mapBounds = { x: 116, z: 116 }
+  public bunkerSpots: BunkerSpot[] = []
 
   constructor(scene: THREE.Scene, physics: PhysicsWorld) {
     this.scene = scene
@@ -121,6 +123,32 @@ export class MapManager {
       this.botWaypoints = this.cargoHarbor.botWaypoints
       this.mapBounds = { x: 116, z: 116 }
     }
+
+    // Procedurally add hollow secret container bunkers on free ground
+    const group = this.getCurrentGroup(mapId)
+    this.bunkerSpots = buildSecretBunkers({
+      group,
+      collidableMeshes: this.collidableMeshes,
+      physics: this.physics,
+      ctSpawn: this.ctSpawn,
+      tSpawn: this.tSpawn,
+      mapBounds: this.mapBounds
+    })
+  }
+
+  private getCurrentGroup(mapId: MapId): THREE.Group {
+    switch (mapId) {
+      case 'warehouse':
+        return this.warehouse.group
+      case 'arctic_outpost':
+        return this.arcticOutpost.group
+      case 'italian_villa':
+        return this.italianVilla.group
+      case 'cargo_harbor':
+        return this.cargoHarbor.group
+      default:
+        return this.dustArena.group
+    }
   }
 
   public getCurrentMapId(): MapId {
@@ -141,5 +169,6 @@ export class MapManager {
     this.cargoHarbor.cleanup()
 
     this.collidableMeshes = []
+    this.bunkerSpots = []
   }
 }

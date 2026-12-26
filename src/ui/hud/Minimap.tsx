@@ -226,6 +226,26 @@ export const Minimap: React.FC = () => {
         ctx.fillText(site.name, drawX, drawY + 0.5)
       })
 
+      // 4b. Render secret container bunkers (green door icon)
+      gameEngine.mapManager.bunkerSpots.forEach((spot) => {
+        const pt = worldToRadar(spot.x, spot.z)
+        let drawX = pt.x
+        let drawY = pt.y
+        if (Math.hypot(pt.x - cx, pt.y - cy) > radius - 12) {
+          const angle = Math.atan2(pt.y - cy, pt.x - cx)
+          drawX = cx + Math.cos(angle) * (radius - 12)
+          drawY = cy + Math.sin(angle) * (radius - 12)
+        }
+        ctx.fillStyle = '#22ff88'
+        ctx.strokeStyle = '#052e1a'
+        ctx.lineWidth = 1.4
+        ctx.fillRect(drawX - 6, drawY - 4.5, 12, 9)
+        ctx.strokeRect(drawX - 6, drawY - 4.5, 12, 9)
+        ctx.fillStyle = '#052e1a'
+        ctx.fillRect(drawX - 4, drawY - 2, 8, 1.4)
+        ctx.fillRect(drawX - 4, drawY + 0.8, 8, 1.4)
+      })
+
       // 5. Render Active Gunfire Pings (Expanding Red Ripple Waves)
       const now = performance.now()
       const activePings = radarManager.getActivePings()
