@@ -7,6 +7,7 @@ import { gameEngine } from '../../game/core/GameEngine'
 
 export const AmmoCounter: React.FC = () => {
   const isDrivingTank = useGameStore((state) => state.isDrivingTank)
+  const isMobile = useGameStore((state) => state.isMobile)
   const activeWeaponId = useGameStore((state) => state.activeWeaponId)
   const currentSlot = useGameStore((state) => state.currentSlot)
   const weaponState = useGameStore((state) => state.weaponStates[activeWeaponId])

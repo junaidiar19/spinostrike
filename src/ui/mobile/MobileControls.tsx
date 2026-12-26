@@ -21,7 +21,6 @@ import { ALL_ARENA_WEAPONS, type WeaponSlot } from '../../types/game.types'
 
 export const MobileControls: React.FC = () => {
   const isDrivingTank = useGameStore((state) => state.isDrivingTank)
-  const isNearTank = useGameStore((state) => state.isNearTank)
   const isAiming = useGameStore((state) => state.isAiming)
   const activeWeaponId = useGameStore((state) => state.activeWeaponId)
   const currentSlot = useGameStore((state) => state.currentSlot)
